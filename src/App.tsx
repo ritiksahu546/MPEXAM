@@ -32,6 +32,7 @@ import {
   saveHomepageSections,
   resetToSampleData,
   seedInitialDataToFirestore,
+  replaceOldPostsWithLatestInFirestore,
   INITIAL_HOMEPAGE_SECTIONS
 } from './services/storage';
 import { onAuthStateChanged, auth, logOut, testFirebaseConnection, verifyAdminAuthorization } from './services/firebase';
@@ -494,6 +495,12 @@ export default function App() {
     await refreshData(currentUser?.isAdmin);
   };
 
+  const handleReplaceLatestPosts = async () => {
+    const result = await replaceOldPostsWithLatestInFirestore();
+    await refreshData(currentUser?.isAdmin);
+    return result;
+  };
+
   const handleLogin = async (user: UserProfile) => {
     setCurrentUser(user);
     try {
@@ -580,6 +587,7 @@ export default function App() {
             onSaveHomepageSections={handleSaveHomepageSections}
             onResetData={handleResetData}
             onSeedData={handleSeedData}
+            onReplaceLatestPosts={handleReplaceLatestPosts}
             onViewPost={handleSelectPost}
             onNavigateHome={() => navigate('home')}
           />

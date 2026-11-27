@@ -728,10 +728,60 @@ export async function updateSettings(settings: SiteSettings): Promise<SiteSettin
 // ==========================================
 
 /**
- * Migration helper: Seeds the initial sample data into Firestore if Firestore is empty.
+ * Replaces all old/expired posts in Firestore with the latest curated posts in INITIAL_POSTS,
+ * and updates the announcement banner without overwriting existing analytics/AdSense/social settings.
+ */
+export async function replaceOldPostsWithLatestInFirestore(): Promise<{ addedCount: number; deletedCount: number }> {
+  if (!isFirebaseConfigured || !db) {
+    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(INITIAL_POSTS));
+    invalidateCache();
+    return { addedCount: INITIAL_POSTS.length, deletedCount: 0 };
+  }
+
+  const latestIds = new Set(INITIAL_POSTS.map(p => p.id));
+  let deletedCount = 0;
+
+  try {
+    // 1. Delete all existing posts that are not in the new latest dataset
+    const existingSnap = await getDocs(collection(db, 'posts'));
+    for (const docSnap of existingSnap.docs) {
+      if (!latestIds.has(docSnap.id)) {
+        await deleteDoc(doc(db, 'posts', docSnap.id));
+        deletedCount++;
+      }
+    }
+
+    // 2. Write all latest posts
+    for (const post of INITIAL_POSTS) {
+      await setDoc(doc(db, 'posts', post.id), sanitizeForFirestore(post));
+    }
+
+    // 3. Update only the announcement banner in settings (preserve GA/AdSense/GSC/Social links)
+    const announcementUpdate = sanitizeForFirestore({
+      announcement: INITIAL_SITE_SETTINGS.announcement
+    });
+    await setDoc(doc(db, 'siteSettings', 'general'), announcementUpdate, { merge: true });
+    await setDoc(doc(db, 'settings', 'general'), announcementUpdate, { merge: true });
+
+    // 4. Sync local cache
+    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(INITIAL_POSTS));
+    invalidateCache();
+
+    return {
+      addedCount: INITIAL_POSTS.length,
+      deletedCount
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'posts');
+    throw error;
+  }
+}
+
+/**
+ * Migration helper: Seeds the initial sample data into Firestore and clears stale posts.
  * (Requirement #6: Migration-friendly architecture)
  */
-export async function seedInitialDataToFirestore(): Promise<{ postsCount: number; categoriesCount: number }> {
+export async function seedInitialDataToFirestore(): Promise<{ postsCount: number; categoriesCount: number; deletedCount: number }> {
   if (!isFirebaseConfigured || !db) {
     throw new Error('Firebase is not configured. Please check environment credentials.');
   }
@@ -741,10 +791,8 @@ export async function seedInitialDataToFirestore(): Promise<{ postsCount: number
     await setDoc(doc(db, 'categories', cat.id), sanitizeForFirestore(cat));
   }
 
-  // Seed Posts
-  for (const post of INITIAL_POSTS) {
-    await setDoc(doc(db, 'posts', post.id), sanitizeForFirestore(post));
-  }
+  // Replace old posts with latest posts & update announcement
+  const { addedCount, deletedCount } = await replaceOldPostsWithLatestInFirestore();
 
   // Seed Ads
   for (const ad of INITIAL_AD_SLOTS) {
@@ -756,16 +804,23 @@ export async function seedInitialDataToFirestore(): Promise<{ postsCount: number
     await setDoc(doc(db, 'links', link.id), sanitizeForFirestore(link));
   }
 
-  // Seed Settings
-  await setDoc(doc(db, 'siteSettings', 'general'), sanitizeForFirestore(INITIAL_SITE_SETTINGS));
-  await setDoc(doc(db, 'settings', 'general'), sanitizeForFirestore(INITIAL_SITE_SETTINGS));
+  // Merge Settings safely so existing GA/AdSense keys aren't wiped if already configured
+  const existingSettingsSnap = await getDoc(doc(db, 'siteSettings', 'general'));
+  const mergedSettings = existingSettingsSnap.exists()
+    ? { ...INITIAL_SITE_SETTINGS, ...(existingSettingsSnap.data() as Partial<SiteSettings>), announcement: INITIAL_SITE_SETTINGS.announcement }
+    : INITIAL_SITE_SETTINGS;
+  await setDoc(doc(db, 'siteSettings', 'general'), sanitizeForFirestore(mergedSettings));
+  await setDoc(doc(db, 'settings', 'general'), sanitizeForFirestore(mergedSettings));
 
   // Seed Homepage Sections
   await setDoc(doc(db, 'homepageSections', 'config'), sanitizeForFirestore(INITIAL_HOMEPAGE_SECTIONS));
 
+  invalidateCache();
+
   return {
-    postsCount: INITIAL_POSTS.length,
-    categoriesCount: INITIAL_CATEGORIES.length
+    postsCount: addedCount,
+    categoriesCount: INITIAL_CATEGORIES.length,
+    deletedCount
   };
 }
 
@@ -777,6 +832,7 @@ export function resetToSampleData(): void {
   localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(INITIAL_IMPORTANT_LINKS));
   localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(INITIAL_SITE_SETTINGS));
   localStorage.setItem(STORAGE_KEYS.HOMEPAGE, JSON.stringify(INITIAL_HOMEPAGE_SECTIONS));
+  invalidateCache();
 }
 
 // ==========================================

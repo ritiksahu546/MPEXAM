@@ -36,7 +36,8 @@ import {
   TrendingUp,
   Sparkles,
   Database,
-  ShieldCheck
+  ShieldCheck,
+  RefreshCw
 } from 'lucide-react';
 import { PostFormModal } from './PostFormModal';
 import { CategoryManager } from './CategoryManager';
@@ -71,6 +72,7 @@ interface Props {
   onSaveHomepageSections?: (sections: HomepageSectionsConfig) => Promise<void>;
   onResetData: () => void;
   onSeedData?: () => Promise<void>;
+  onReplaceLatestPosts?: () => Promise<{ addedCount: number; deletedCount: number }>;
   onViewPost: (slug: string) => void;
   onNavigateHome?: () => void;
 }
@@ -102,6 +104,7 @@ export const AdminDashboard: React.FC<Props> = ({
   onSaveSettings,
   onSaveHomepageSections,
   onSeedData,
+  onReplaceLatestPosts,
   onViewPost,
   onNavigateHome
 }) => {
@@ -122,10 +125,28 @@ export const AdminDashboard: React.FC<Props> = ({
   const [postCategoryFilter, setPostCategoryFilter] = useState('all');
   const [postStatusFilter, setPostStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
   const [toastMessage, setToastMessage] = useState('');
+  const [confirmLatestSync, setConfirmLatestSync] = useState(false);
+  const [isSyncingLatest, setIsSyncingLatest] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3500);
+    setTimeout(() => setToastMessage(''), 4500);
+  };
+
+  const handleConfirmLatestSync = async () => {
+    if (!onReplaceLatestPosts) return;
+    setIsSyncingLatest(true);
+    setSyncError('');
+    try {
+      const { addedCount, deletedCount } = await onReplaceLatestPosts();
+      setConfirmLatestSync(false);
+      showToast(`सफलतापूर्वक अपडेट हुआ: ${addedCount} नई भर्तियां जोड़ी गईं और ${deletedCount} पुरानी पोस्ट हटाई गईं।`);
+    } catch (err: any) {
+      setSyncError(err?.message || 'अपडेट करने में त्रुटि हुई। कृपया पुनः प्रयास करें।');
+    } finally {
+      setIsSyncingLatest(false);
+    }
   };
 
   // Metrics (Requirement #3)
@@ -538,6 +559,20 @@ export const AdminDashboard: React.FC<Props> = ({
                   <HomeIcon className="w-4 h-4 text-emerald-600" />
                   <span>होमपेज लेआउट टॉगल</span>
                 </button>
+
+                {onReplaceLatestPosts && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('posts');
+                      setConfirmLatestSync(true);
+                    }}
+                    className="w-full py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4 text-emerald-600" />
+                    <span>नई भर्तियां अपडेट करें (Nov–Dec 2026)</span>
+                  </button>
+                )}
               </div>
 
             </div>
@@ -559,15 +594,68 @@ export const AdminDashboard: React.FC<Props> = ({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleOpenNewPost}
-                className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors self-start sm:self-auto cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>नई विज्ञप्ति जोड़ें</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {onReplaceLatestPosts && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncError('');
+                      setConfirmLatestSync(prev => !prev);
+                    }}
+                    disabled={isSyncingLatest}
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isSyncingLatest ? 'animate-spin' : ''}`} />
+                    <span>नई भर्तियां जोड़ें व पुरानी हटाएं</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleOpenNewPost}
+                  className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>नई विज्ञप्ति जोड़ें</span>
+                </button>
+              </div>
             </div>
+
+            {/* Inline Confirmation Banner for Replacing Old Posts with Latest Nov–Dec 2026 Jobs */}
+            {confirmLatestSync && onReplaceLatestPosts && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">
+                <div className="space-y-1">
+                  <p className="font-bold text-emerald-950">
+                    नवीनतम नवंबर–दिसंबर 2026 भर्तियां सिंक करें व पुरानी एक्सपायर पोस्ट हटाएं?
+                  </p>
+                  <p className="text-emerald-800 leading-relaxed">
+                    यह लाइव Firestore डेटाबेस से पुरानी एक्सपायर विज्ञप्तियों को हटाकर 9 नवीनतम सत्यापित भर्तियां/एडमिट कार्ड/आंसर की (NHM MP Staff Nurse 301 पद, RRB Station Master 1,265 पद, MP Metro, RRB CEN 09/2026, SSC Steno LDCE, MP High Court AG-3 एडमिट कार्ड, SSC CHSL टियर-1, MPESB Group-3, MP Police SI आंसर की) प्रकाशित कर देगा। आपकी Analytics/AdSense सेटिंग्स सुरक्षित रहेंगी।
+                  </p>
+                  {syncError && (
+                    <p className="text-red-700 font-semibold pt-1">त्रुटि: {syncError}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLatestSync(false)}
+                    disabled={isSyncingLatest}
+                    className="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl cursor-pointer"
+                  >
+                    रद्द करें
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmLatestSync}
+                    disabled={isSyncingLatest}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLatest ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingLatest ? 'अपडेट हो रहा है...' : 'हाँ, अभी अपडेट करें'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Filters Bar */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center gap-3 text-xs">

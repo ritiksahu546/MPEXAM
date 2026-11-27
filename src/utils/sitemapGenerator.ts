@@ -164,15 +164,29 @@ export function doesPostMatchCategory(post: Post, cat?: Category | null, rawTarg
     case 'answer-key':
       return post.postType === 'answer_key' || Boolean(post.answerKeyLink) || combinedText.includes('answer key') || combinedText.includes('उत्तर कुंजी');
     case 'syllabus':
-      return post.postType === 'syllabus' || Boolean(post.syllabus) || Boolean(post.examPattern);
+      return post.postType === 'syllabus';
     case 'previous-papers':
       return post.postType === 'previous_paper' || combinedText.includes('previous paper') || combinedText.includes('प्रश्न पत्र');
     case 'sarkari-yojana':
       return post.postType === 'scheme' || combinedText.includes('yojana') || combinedText.includes('योजना');
-    case 'sarkari-naukri':
-      return post.postType === 'job';
+    case 'sarkari-naukri': {
+      // MP State Govt Jobs (exclude central-only SSC/RRB/UPSC jobs so /category/sarkari-naukri does not duplicate /jobs or /category/central-jobs)
+      const isCentralOnly =
+        postCatIdSlug === 'central-jobs' ||
+        combinedText.includes('ssc') ||
+        combinedText.includes('rrb') ||
+        combinedText.includes('railway') ||
+        combinedText.includes('रेलवे') ||
+        combinedText.includes('upsc');
+      return post.postType === 'job' && !isCentralOnly;
+    }
     case 'exam-calendar':
-      return Boolean(post.examDate || post.applicationLastDate);
+      return (
+        postCatIdSlug === 'exam-calendar' ||
+        combinedText.includes('exam calendar') ||
+        combinedText.includes('परीक्षा कैलेंडर') ||
+        combinedText.includes('exam-calendar')
+      );
     case 'mp-police':
       return combinedText.includes('police') || combinedText.includes('पुलिस') || combinedText.includes('subedar') || combinedText.includes('constable');
     case 'mppsc':
@@ -186,7 +200,15 @@ export function doesPostMatchCategory(post: Post, cat?: Category | null, rawTarg
     case 'panchayat':
       return combinedText.includes('panchayat') || combinedText.includes('पंचायत') || combinedText.includes('ग्रामीण');
     case 'central-jobs':
-      return combinedText.includes('ssc') || combinedText.includes('upsc') || combinedText.includes('railway') || combinedText.includes('central') || combinedText.includes('केंद्र');
+      return (
+        combinedText.includes('ssc') ||
+        combinedText.includes('rrb') ||
+        combinedText.includes('रेलवे') ||
+        combinedText.includes('upsc') ||
+        combinedText.includes('railway') ||
+        combinedText.includes('central') ||
+        combinedText.includes('केंद्र')
+      );
     default:
       return false;
   }
@@ -290,7 +312,7 @@ export function generateSitemapXml(
       ? [{ loc: `${normalizedBaseUrl}/answer-keys`, lastmod: getLatestDateForPosts(answerKeyPosts), changefreq: 'daily', priority: '0.8' }]
       : []),
     { loc: `${normalizedBaseUrl}/categories`, lastmod: latestGlobalPostDate, changefreq: 'weekly', priority: '0.8' },
-    { loc: `${normalizedBaseUrl}/about`, lastmod: '2026-03-01', changefreq: 'monthly', priority: '0.6' },
+    { loc: `${normalizedBaseUrl}/about`, lastmod: '2026-11-26', changefreq: 'monthly', priority: '0.6' },
     { loc: `${normalizedBaseUrl}/contact`, lastmod: '2026-03-01', changefreq: 'monthly', priority: '0.6' }
   ];
 

@@ -205,7 +205,9 @@ export const JobsListView: React.FC<Props> = ({
     const cleanHi = (hi || '').trim();
     const cleanEn = (en || '').trim();
     if (!cleanHi) return cleanEn;
-    if (!cleanEn || cleanHi.toLowerCase().includes(cleanEn.toLowerCase())) return cleanHi;
+    if (!cleanEn || cleanHi.toLowerCase().includes(cleanEn.toLowerCase()) || /\([^)]+\)/.test(cleanHi)) {
+      return cleanHi;
+    }
     return `${cleanHi} (${cleanEn})`;
   };
 

@@ -44,12 +44,15 @@ export const SettingsManager: React.FC<Props> = ({ settings, onSaveSettings, onS
   });
   const [isSaving, setIsSaving] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
+  const [confirmSeed, setConfirmSeed] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     setSuccessMsg('');
+    setErrorMsg('');
     try {
       const whatsapp = formData.socialLinks?.whatsapp || formData.whatsappLink || '';
       const telegram = formData.socialLinks?.telegram || formData.telegramLink || '';
@@ -85,25 +88,26 @@ export const SettingsManager: React.FC<Props> = ({ settings, onSaveSettings, onS
       setSuccessMsg('साइट सेटिंग्स सफलतापूर्वक सहेजी गईं!');
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err: any) {
-      alert('सेटिंग्स सहेजने में त्रुटि: ' + err.message);
+      setErrorMsg('सेटिंग्स सहेजने में त्रुटि: ' + (err?.message || 'अज्ञात त्रुटि'));
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleSeedClick = async () => {
+  const handleConfirmSeed = async () => {
     if (!onSeedData) return;
-    if (confirm('क्या आप डेमो डेटा (भर्तियां, श्रेणियां, विज्ञापन) को Firestore में सिंक / माइग्रेट करना चाहते हैं?')) {
-      setIsSeeding(true);
-      try {
-        await onSeedData();
-        setSuccessMsg('डेटा सफलतापूर्वक Firestore में सिंक किया गया!');
-        setTimeout(() => setSuccessMsg(''), 4000);
-      } catch (err: any) {
-        alert('डेटा सिंक विफल: ' + err.message);
-      } finally {
-        setIsSeeding(false);
-      }
+    setIsSeeding(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await onSeedData();
+      setConfirmSeed(false);
+      setSuccessMsg('नवीनतम भर्तियां व डेटा सफलतापूर्वक Firestore में सिंक किया गया और पुरानी पोस्ट हटाई गईं!');
+      setTimeout(() => setSuccessMsg(''), 4500);
+    } catch (err: any) {
+      setErrorMsg('डेटा सिंक विफल: ' + (err?.message || 'अज्ञात त्रुटि'));
+    } finally {
+      setIsSeeding(false);
     }
   };
 
@@ -125,13 +129,13 @@ export const SettingsManager: React.FC<Props> = ({ settings, onSaveSettings, onS
           {onSeedData && (
             <button
               type="button"
-              onClick={handleSeedClick}
+              onClick={() => setConfirmSeed(prev => !prev)}
               disabled={isSeeding}
               className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="डेमो डेटा को Firestore में कॉपी करें"
+              title="नवीनतम भर्तियों को Firestore में सिंक करें व पुरानी हटाएं"
             >
               <Database className="w-4 h-4 text-emerald-600" />
-              <span>{isSeeding ? 'सिंक हो रहा है...' : 'Sync Data to Firestore'}</span>
+              <span>{isSeeding ? 'सिंक हो रहा है...' : 'Sync Latest Jobs to Firestore'}</span>
             </button>
           )}
 
@@ -145,6 +149,40 @@ export const SettingsManager: React.FC<Props> = ({ settings, onSaveSettings, onS
           </button>
         </div>
       </div>
+
+      {confirmSeed && onSeedData && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
+          <div>
+            <p className="font-bold">क्या आप नवीनतम भर्तियां (Nov–Dec 2026) Firestore में सिंक करना और पुरानी एक्सपायर पोस्ट हटाना चाहते हैं?</p>
+            <p className="text-emerald-800 mt-0.5">आपकी मौजूदा Analytics / AdSense / Search Console सेटिंग्स सुरक्षित रहेंगी।</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmSeed(false)}
+              disabled={isSeeding}
+              className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-lg cursor-pointer"
+            >
+              रद्द करें
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmSeed}
+              disabled={isSeeding}
+              className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {isSeeding ? 'सिंक हो रहा है...' : 'हाँ, सिंक करें'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="bg-red-50 border border-red-200 text-red-800 p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+          <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {successMsg && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 animate-in fade-in">

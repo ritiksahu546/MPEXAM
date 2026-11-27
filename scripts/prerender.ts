@@ -143,9 +143,18 @@ function formatCategoryLabel(nameHindi?: string, nameEnglish?: string): string {
   const hi = (nameHindi || '').trim();
   const en = (nameEnglish || '').trim();
   if (!hi) return en;
-  if (!en || hi.toLowerCase().includes(en.toLowerCase())) return hi;
+  if (!en || hi.toLowerCase().includes(en.toLowerCase()) || /\([^)]+\)/.test(hi)) return hi;
   return `${hi} (${en})`;
 }
+
+const CATEGORY_SEO_GUIDES: Record<string, string> = {
+  'sarkari-naukri': 'मध्य प्रदेश राज्य के विभिन्न शासकीय विभागों जैसे स्वास्थ्य मिशन (NHM MP), मध्य प्रदेश मेट्रो रेल (MPMRCL), उच्च न्यायालय, राजस्व एवं नगर निगम की सीधी व संविदा भर्तियों की नवीनतम सूची यहां उपलब्ध है। अधिकांश राज्य स्तरीय भर्तियों के लिए MPOnline प्रोफाइल एवं जीवित म.प्र. रोजगार पंजीयन आवश्यक होता है।',
+  'central-jobs': 'केंद्र सरकार के प्रमुख भर्ती निकायों जैसे रेलवे भर्ती बोर्ड (RRB), कर्मचारी चयन आयोग (SSC), बैंकिंग व यूपीएससी की अखिल भारतीय भर्तियां जिनकी परीक्षाएं मध्य प्रदेश के प्रमुख शहरों (भोपाल, इंदौर, ग्वालियर, जबलपुर, उज्जैन) में आयोजित होती हैं, उनकी अद्यतन सूचनाएं यहां देखें।',
+  'mpesb': 'मध्य प्रदेश कर्मचारी चयन मंडल (MPESB / व्यापम), भोपाल द्वारा आयोजित समूह-2, समूह-3 उपयंत्री, समूह-4 सहायक ग्रेड-3, पुलिस व शिक्षक पात्रता परीक्षाओं की नियमपुस्तिका, परीक्षा तिथि, एडमिट कार्ड और उत्तर कुंजी की आधिकारिक जानकारी।',
+  'mp-police': 'मध्य प्रदेश पुलिस विभाग में आरक्षक (Constable), सूबेदार व उप-निरीक्षक (SI) भर्ती की लिखित परीक्षा, शारीरिक दक्षता परीक्षा (PET/PST), उत्तर कुंजी और परिणाम से जुड़े सभी आधिकारिक अपडेट।',
+  'mppsc': 'मध्य प्रदेश लोक सेवा आयोग (MPPSC), इंदौर द्वारा आयोजित राज्य सेवा परीक्षा (SSE), राज्य वन सेवा, सहायक प्राध्यापक एवं अन्य राजपत्रित भर्तियों का विज्ञापन, प्रारंभिक व मुख्य परीक्षा पाठ्यक्रम तथा परिणाम अपडेट।',
+  'teacher-jobs': 'मध्य प्रदेश स्कूल शिक्षा विभाग (DPI) और जनजातीय कार्य विभाग के अंतर्गत प्राथमिक, माध्यमिक एवं उच्च माध्यमिक शिक्षक पात्रता व चयन परीक्षा (MP TET वर्ग 1, 2, 3) से संबंधित संपूर्ण भर्ती सूचनाएं।'
+};
 
 function truncateText(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -552,18 +561,31 @@ export async function runPrerender(): Promise<void> {
       },
       prerenderHtml: buildSharedShell(`
         <nav aria-label="Breadcrumb" class="text-xs text-slate-500"><a href="/" class="hover:underline">होम</a> / <span>हमारे बारे में (About Us)</span></nav>
-        <article class="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4">
+        <article class="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-5">
           <h1 class="text-2xl sm:text-3xl font-black text-slate-900">हमारे बारे में (About Us) — MP Exam Update</h1>
           <p class="text-slate-700 text-sm leading-relaxed">
-            <strong>MP Exam Update (mpexamupdates.in)</strong> मध्य प्रदेश का एक स्वतंत्र, विश्वसनीय और समर्पित शैक्षणिक एवं रोजगार सूचना पोर्टल है। हमारा मुख्य उद्देश्य राज्य के लाखों प्रतियोगी छात्रों तक सरकारी नौकरियों, परीक्षाओं, प्रवेश पत्रों, परीक्षा परिणामों, उत्तर कुंजियों तथा सरकारी योजनाओं की सटीक और ताज़ा जानकारी पहुँचाना है।
+            <strong>MP Exam Update (mpexamupdates.in)</strong> मध्य प्रदेश के छात्रों और प्रतियोगी परीक्षाओं की तैयारी कर रहे अभ्यर्थियों के लिए बनाया गया एक स्वतंत्र, विश्वसनीय और समर्पित शैक्षणिक एवं रोजगार सूचना पोर्टल है। हमारा उद्देश्य राज्य और केंद्र सरकार की सरकारी नौकरियों, भर्ती अधिसूचनाओं, प्रवेश पत्र (Admit Card), परीक्षा परिणाम (Result), उत्तर कुंजी (Answer Key) तथा नवीनतम परीक्षा कार्यक्रम की सटीक जानकारी सरल हिंदी में उपलब्ध कराना है।
           </p>
-          <h2 class="text-lg font-bold text-slate-900">हमारा उद्देश्य एवं दृष्टि (Our Mission)</h2>
-          <ul class="list-disc pl-5 space-y-2 text-sm text-slate-700">
-            <li>मध्य प्रदेश के ग्रामीण व शहरी हर क्षेत्र के छात्रों तक रोजगार अधिसूचनाएं समय पर पहुँचाना।</li>
-            <li>भ्रामक और फर्जी खबरों से छात्रों को बचाना तथा केवल सत्यापित व आधिकारिक स्रोतों से जानकारी देना।</li>
-            <li>आसान और स्पष्ट हिंदी भाषा में जटिल सरकारी अधिसूचनाओं को सरल बनाकर समझाना।</li>
-            <li><a href="/category/mppsc" class="text-blue-700 hover:underline">MPPSC</a>, <a href="/category/mpesb" class="text-blue-700 hover:underline">MPESB (व्यापम)</a>, <a href="/category/mp-police" class="text-blue-700 hover:underline">पुलिस भर्ती</a>, <a href="/category/teacher-jobs" class="text-blue-700 hover:underline">शिक्षक पात्रता</a> एवं <a href="/category/central-jobs" class="text-blue-700 hover:underline">केंद्रीय भर्तियों</a> की समयबद्ध जानकारी।</li>
-          </ul>
+          <section class="space-y-2">
+            <h2 class="text-lg font-bold text-slate-900">हमारा उद्देश्य एवं दृष्टि (Our Mission)</h2>
+            <ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-700">
+              <li>मध्य प्रदेश के ग्रामीण एवं शहरी क्षेत्रों के अभ्यर्थियों तक आधिकारिक रोजगार अधिसूचनाएं बिना किसी विलंब के पहुँचाना।</li>
+              <li>भ्रामक और अपुष्ट खबरों से छात्रों को बचाना तथा केवल आधिकारिक पोर्टल व विभागीय राजपत्र से सत्यापित जानकारी प्रकाशित करना।</li>
+              <li>जटिल सरकारी नियमपुस्तिकाओं (Rulebooks) की पात्रता, आयु सीमा, शुल्क और चयन प्रक्रिया को सरल हिंदी में समझाना।</li>
+              <li><a href="/category/mppsc" class="text-blue-700 hover:underline">MPPSC</a>, <a href="/category/mpesb" class="text-blue-700 hover:underline">MPESB (व्यापम)</a>, <a href="/category/mp-police" class="text-blue-700 hover:underline">एमपी पुलिस</a>, <a href="/category/sarkari-naukri" class="text-blue-700 hover:underline">मध्य प्रदेश सरकारी नौकरी</a> एवं <a href="/category/central-jobs" class="text-blue-700 hover:underline">केंद्रीय भर्तियों (SSC / RRB)</a> के सीधे आधिकारिक लिंक एक स्थान पर देना।</li>
+            </ul>
+          </section>
+          <section class="space-y-2">
+            <h2 class="text-lg font-bold text-slate-900">हमारी संपादकीय एवं सत्यापन प्रक्रिया (Editorial Verification)</h2>
+            <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-700">
+              <li><strong>आधिकारिक स्रोत की जांच:</strong> हर भर्ती सूचना प्रकाशित करने से पहले संबंधित आयोग की मूल वेबसाइट (esb.mp.gov.in, mppsc.mp.gov.in, mponline.gov.in, mphc.gov.in, ssc.gov.in, rrbapply.gov.in) पर जारी आधिकारिक विज्ञापन से पुष्टि की जाती है।</li>
+              <li><strong>तिथि व पात्रता का मिलान:</strong> आवेदन प्रारंभ तिथि, अंतिम तिथि, आयु सीमा, शैक्षणिक योग्यता और शुल्क विवरण का आधिकारिक नियमपुस्तिका से मिलान किया जाता है।</li>
+              <li><strong>समयबद्ध अपडेट:</strong> परीक्षा तिथि बदलने, एडमिट कार्ड जारी होने या उत्तर कुंजी प्रकाशित होने पर विवरण को नियमित रूप से अद्यतन किया जाता है।</li>
+            </ol>
+          </section>
+          <section class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-950">
+            <strong>पारदर्शिता एवं स्वतंत्रता:</strong> MP Exam Update किसी भी सरकारी विभाग या भर्ती आयोग का आधिकारिक पोर्टल नहीं है। हम आवेदन स्वीकार नहीं करते और न ही कोई शुल्क लेते हैं। किसी सुझाव या त्रुटि सुधार के लिए <a href="/contact" class="text-blue-700 font-bold underline">संपर्क करें (Contact Us)</a>।
+          </section>
         </article>
       `, canonicalCategories)
     },
@@ -798,6 +820,7 @@ export async function runPrerender(): Promise<void> {
         <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-2">
           <h1 class="text-2xl sm:text-3xl font-black text-slate-900">${escapeHtml(displayLabel)} — भर्ती, एडमिट कार्ड एवं रिजल्ट 2026</h1>
           <p class="text-slate-600 text-sm leading-relaxed">${escapeHtml(catDescription)}</p>
+          ${CATEGORY_SEO_GUIDES[canonicalSlug] ? `<p class="text-slate-700 text-xs sm:text-sm leading-relaxed pt-1">${escapeHtml(CATEGORY_SEO_GUIDES[canonicalSlug])}</p>` : ''}
         </section>
         <section class="space-y-4">
           <h2 class="text-lg font-bold text-slate-900">
