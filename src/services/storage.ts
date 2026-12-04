@@ -260,39 +260,165 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
   return post || null;
 }
 
-export async function savePost(post: Post): Promise<Post> {
-  const posts = await getAllPostsForAdmin();
-  const index = posts.findIndex(p => p.id === post.id);
+const ALLOWED_POST_TYPES = new Set([
+  'job',
+  'admit_card',
+  'result',
+  'answer_key',
+  'syllabus',
+  'scheme',
+  'previous_paper',
+  'admission'
+]);
+
+const ALLOWED_POST_STATUSES = new Set(['published', 'draft', 'archived']);
+
+function clampStr(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.length > maxLen ? value.slice(0, maxLen) : value;
+}
+
+function clampOptStr(value: unknown, maxLen: number): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const str = String(value);
+  return str.length > maxLen ? str.slice(0, maxLen) : str;
+}
+
+/**
+ * Guarantees outgoing `posts/{postId}` writes strictly adhere to the allowed keys,
+ * types, enum values, document ID regex, and maxLength bounds enforced by `firestore.rules`.
+ */
+export function normalizePostPayloadForFirestore(post: Post): Post {
   const now = new Date().toISOString();
 
-  // Unique clean slug generation if empty
-  let cleanSlug = post.slug?.trim() || '';
+  // Guarantee valid Firestore document ID matching `^[a-zA-Z0-9_\-]+$` (1..128 chars)
+  const rawId = String(post.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const safeId = rawId && !rawId.startsWith('temp_') ? rawId : `post_${Date.now()}`;
+
+  const safeTitle = clampStr(String(post.title || '').trim(), 500) || 'Untitled Vacancy';
+
+  // Generate clean non-empty URL slug
+  let cleanSlug = String(post.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 250);
   if (!cleanSlug) {
-    cleanSlug = (post.title || 'post')
+    const fromTitle = safeTitle
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') + '-' + Date.now().toString().slice(-4);
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 180);
+    cleanSlug = `${fromTitle || 'post'}-${Date.now().toString().slice(-4)}`.slice(0, 250);
   }
 
-  let publishedAtVal: string | undefined = undefined;
-  if (post.status === 'published') {
-    publishedAtVal = post.publishedAt || now;
+  const safeCategoryId = clampStr(String(post.categoryId || '').trim(), 128) || 'mppsc';
+  const safePostType = (ALLOWED_POST_TYPES.has(post.postType) ? post.postType : 'job') as Post['postType'];
+  const safeStatus = (ALLOWED_POST_STATUSES.has(post.status) ? post.status : 'draft') as Post['status'];
+
+  const safeTags = Array.isArray(post.tags)
+    ? post.tags
+        .map(t => (typeof t === 'string' ? t.trim() : ''))
+        .filter(Boolean)
+        .slice(0, 50)
+    : [];
+
+  const safeFaqs = Array.isArray(post.faqs)
+    ? post.faqs
+        .filter((f): f is { question: string; answer: string } => Boolean(f && typeof f === 'object'))
+        .map(f => ({
+          question: clampStr(String(f.question || ''), 500),
+          answer: clampStr(String(f.answer || ''), 2000)
+        }))
+        .slice(0, 50)
+    : [];
+
+  let publishedAtVal: string | undefined;
+  if (safeStatus === 'published') {
+    publishedAtVal = clampOptStr(post.publishedAt || now, 64);
   } else if (post.publishedAt) {
-    publishedAtVal = post.publishedAt;
+    publishedAtVal = clampOptStr(post.publishedAt, 64);
   }
 
-  const updatedPost: Post = {
-    ...post,
+  const normalized: Post = {
+    id: safeId,
+    title: safeTitle,
+    titleHindi: clampOptStr(post.titleHindi, 500),
     slug: cleanSlug,
-    category: post.category || post.categoryName || 'General',
-    updatedAt: now,
-    createdAt: post.createdAt || now
+    excerpt: clampStr(post.excerpt || '', 3000),
+    content: clampStr(post.content || '', 250000),
+    category: clampOptStr(post.category || post.categoryName || 'General', 150),
+    categoryId: safeCategoryId,
+    categoryName: clampOptStr(post.categoryName, 150),
+    tags: safeTags,
+    featuredImage: clampOptStr(post.featuredImage, 2048),
+    notificationPdf: clampOptStr(post.notificationPdf, 2048),
+    notificationLink: clampOptStr(post.notificationLink, 2048),
+    organization: clampStr(post.organization || '', 400),
+    postType: safePostType,
+    applicationStartDate: clampStr(post.applicationStartDate || '', 300),
+    applicationLastDate: clampStr(post.applicationLastDate || '', 300),
+    examDate: clampStr(post.examDate || '', 300),
+    vacancy: clampStr(post.vacancy || '', 1000),
+    qualification: clampStr(post.qualification || '', 3000),
+    ageLimit: clampStr(post.ageLimit || '', 1000),
+    ageRelaxation: clampOptStr(post.ageRelaxation, 3000),
+    applicationFee: clampStr(post.applicationFee || '', 3000),
+    salary: clampStr(post.salary || '', 1000),
+    employmentType: clampOptStr(post.employmentType, 200),
+    location: clampOptStr(post.location, 300),
+    selectionProcess: clampStr(post.selectionProcess || '', 5000),
+    examPattern: clampStr(post.examPattern || '', 10000),
+    syllabus: clampStr(post.syllabus || '', 10000),
+    documentsRequired: clampStr(post.documentsRequired || '', 5000),
+    howToApply: clampStr(post.howToApply || '', 10000),
+    applyLink: clampStr(post.applyLink || '', 2048),
+    officialWebsite: clampStr(post.officialWebsite || '', 2048),
+    admitCardLink: clampOptStr(post.admitCardLink, 2048),
+    resultLink: clampOptStr(post.resultLink, 2048),
+    answerKeyLink: clampOptStr(post.answerKeyLink, 2048),
+    seoTitle: clampOptStr(post.seoTitle, 400),
+    seoDescription: clampOptStr(post.seoDescription, 1000),
+    focusKeyword: clampOptStr(post.focusKeyword, 300),
+    secondaryKeywords: clampOptStr(post.secondaryKeywords, 1500),
+    canonicalUrl: clampOptStr(post.canonicalUrl, 1000),
+    status: safeStatus,
+    featured: Boolean(post.featured),
+    viewCount: Number.isFinite(Number(post.viewCount)) ? Number(post.viewCount) : 0,
+    createdAt: clampStr(post.createdAt || now, 64),
+    updatedAt: clampStr(now, 64),
+    faqs: safeFaqs
   };
 
   if (publishedAtVal) {
-    updatedPost.publishedAt = publishedAtVal;
-  } else {
-    delete (updatedPost as any).publishedAt;
+    normalized.publishedAt = publishedAtVal;
+  }
+
+  return sanitizeForFirestore(normalized);
+}
+
+export async function savePost(post: Post): Promise<Post> {
+  const posts = await getAllPostsForAdmin();
+  const updatedPost = normalizePostPayloadForFirestore(post);
+  const index = posts.findIndex(p => p.id === updatedPost.id);
+
+  if (isFirebaseConfigured && db) {
+    try {
+      await setDoc(doc(db, 'posts', updatedPost.id), updatedPost);
+    } catch (error) {
+      // Retry once after forcing a fresh Auth ID token in case Firestore channel lagged behind sign-in
+      if (isFirestorePermissionError(error) && auth?.currentUser) {
+        try {
+          await auth.currentUser.getIdToken(true);
+          await setDoc(doc(db, 'posts', updatedPost.id), updatedPost);
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.WRITE, `posts/${updatedPost.id}`);
+        }
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, `posts/${updatedPost.id}`);
+      }
+    }
   }
 
   if (index >= 0) {
@@ -301,17 +427,10 @@ export async function savePost(post: Post): Promise<Post> {
     posts.unshift(updatedPost);
   }
 
-  localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(posts));
+  try {
+    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(posts));
+  } catch {}
   invalidateCache();
-
-  if (isFirebaseConfigured && db) {
-    try {
-      const cleanPostData = sanitizeForFirestore(updatedPost);
-      await setDoc(doc(db, 'posts', updatedPost.id), cleanPostData);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `posts/${updatedPost.id}`);
-    }
-  }
 
   return updatedPost;
 }

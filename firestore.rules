@@ -22,8 +22,15 @@ service cloud.firestore {
         request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
         (
           !('email' in request.auth.token) ||
-          request.auth.token.email.lower() == 'gig.ritik546@gmail.com'
+          (request.auth.token.email is string && request.auth.token.email.lower() == 'gig.ritik546@gmail.com')
         );
+    }
+
+    // Safely validates an `admins/{uid}` document without throwing if optional `uid` or `active` fields were omitted
+    function isActiveAdminRecord(adminData) {
+      return adminData.role == 'admin' &&
+        (!('active' in adminData) || adminData.active == true) &&
+        (!('uid' in adminData) || adminData.uid == request.auth.uid);
     }
 
     // Role-based admin authorization:
@@ -34,9 +41,7 @@ service cloud.firestore {
         isPrimaryAdmin() ||
         (
           exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.uid == request.auth.uid &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+          isActiveAdminRecord(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
         )
       );
     }
@@ -105,54 +110,54 @@ service cloud.firestore {
           'status', 'featured', 'viewCount', 'createdAt', 'updatedAt',
           'publishedAt', 'faqs'
         ]) &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
-        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 180 &&
-        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 100 &&
-        data.postType in ['job', 'admit_card', 'result', 'answer_key', 'syllabus', 'scheme', 'previous_paper'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 500 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 250 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128 &&
+        data.postType in ['job', 'admit_card', 'result', 'answer_key', 'syllabus', 'scheme', 'previous_paper', 'admission'] &&
         data.status in ['published', 'draft', 'archived'] &&
         optStr(data, 'id', 128) &&
-        optStr(data, 'titleHindi', 300) &&
-        optStr(data, 'excerpt', 1500) &&
-        optStr(data, 'content', 100000) &&
-        optStr(data, 'category', 100) &&
-        optStr(data, 'categoryName', 120) &&
-        optStr(data, 'organization', 200) &&
-        optStr(data, 'featuredImage', 1000) &&
-        optStr(data, 'notificationPdf', 1000) &&
-        optStr(data, 'notificationLink', 1000) &&
-        optStr(data, 'applicationStartDate', 80) &&
-        optStr(data, 'applicationLastDate', 80) &&
-        optStr(data, 'examDate', 120) &&
-        optStr(data, 'vacancy', 150) &&
-        optStr(data, 'qualification', 500) &&
-        optStr(data, 'ageLimit', 300) &&
-        optStr(data, 'ageRelaxation', 1000) &&
-        optStr(data, 'applicationFee', 1000) &&
-        optStr(data, 'salary', 200) &&
-        optStr(data, 'employmentType', 100) &&
-        optStr(data, 'location', 150) &&
-        optStr(data, 'selectionProcess', 2000) &&
-        optStr(data, 'examPattern', 4000) &&
-        optStr(data, 'syllabus', 4000) &&
-        optStr(data, 'documentsRequired', 2000) &&
-        optStr(data, 'howToApply', 4000) &&
-        optStr(data, 'applyLink', 1000) &&
-        optStr(data, 'officialWebsite', 1000) &&
-        optStr(data, 'admitCardLink', 1000) &&
-        optStr(data, 'resultLink', 1000) &&
-        optStr(data, 'answerKeyLink', 1000) &&
-        optStr(data, 'seoTitle', 250) &&
-        optStr(data, 'seoDescription', 400) &&
-        optStr(data, 'focusKeyword', 150) &&
-        optStr(data, 'secondaryKeywords', 400) &&
-        optStr(data, 'canonicalUrl', 500) &&
+        optStr(data, 'titleHindi', 500) &&
+        optStr(data, 'excerpt', 3000) &&
+        optStr(data, 'content', 250000) &&
+        optStr(data, 'category', 150) &&
+        optStr(data, 'categoryName', 150) &&
+        optStr(data, 'organization', 400) &&
+        optStr(data, 'featuredImage', 2048) &&
+        optStr(data, 'notificationPdf', 2048) &&
+        optStr(data, 'notificationLink', 2048) &&
+        optStr(data, 'applicationStartDate', 300) &&
+        optStr(data, 'applicationLastDate', 300) &&
+        optStr(data, 'examDate', 300) &&
+        optStr(data, 'vacancy', 1000) &&
+        optStr(data, 'qualification', 3000) &&
+        optStr(data, 'ageLimit', 1000) &&
+        optStr(data, 'ageRelaxation', 3000) &&
+        optStr(data, 'applicationFee', 3000) &&
+        optStr(data, 'salary', 1000) &&
+        optStr(data, 'employmentType', 200) &&
+        optStr(data, 'location', 300) &&
+        optStr(data, 'selectionProcess', 5000) &&
+        optStr(data, 'examPattern', 10000) &&
+        optStr(data, 'syllabus', 10000) &&
+        optStr(data, 'documentsRequired', 5000) &&
+        optStr(data, 'howToApply', 10000) &&
+        optStr(data, 'applyLink', 2048) &&
+        optStr(data, 'officialWebsite', 2048) &&
+        optStr(data, 'admitCardLink', 2048) &&
+        optStr(data, 'resultLink', 2048) &&
+        optStr(data, 'answerKeyLink', 2048) &&
+        optStr(data, 'seoTitle', 400) &&
+        optStr(data, 'seoDescription', 1000) &&
+        optStr(data, 'focusKeyword', 300) &&
+        optStr(data, 'secondaryKeywords', 1500) &&
+        optStr(data, 'canonicalUrl', 1000) &&
         optStr(data, 'createdAt', 64) &&
         optStr(data, 'updatedAt', 64) &&
         optStr(data, 'publishedAt', 64) &&
         optBool(data, 'featured') &&
         optNum(data, 'viewCount') &&
-        optStrList(data, 'tags', 30) &&
-        optMapList(data, 'faqs', 30);
+        optStrList(data, 'tags', 50) &&
+        optMapList(data, 'faqs', 50);
     }
 
     function isValidCategory(data) {
@@ -291,8 +296,8 @@ service cloud.firestore {
     match /posts/{postId} {
       allow get: if isValidId(postId) && (isAdmin() || (resource != null && existing().status == 'published'));
       allow list: if isAdmin() || existing().status == 'published';
-      allow create, update: if isValidId(postId) && isValidPost(incoming()) && isAdmin();
-      allow delete: if isValidId(postId) && isAdmin();
+      allow create, update: if isAdmin() && isValidId(postId) && isValidPost(incoming());
+      allow delete: if isAdmin() && isValidId(postId);
     }
 
     // Categories collection: Public read, Admin-only validated write

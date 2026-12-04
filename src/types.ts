@@ -1,4 +1,4 @@
-export type PostType = 'job' | 'admit_card' | 'result' | 'answer_key' | 'syllabus' | 'scheme' | 'previous_paper';
+export type PostType = 'job' | 'admit_card' | 'result' | 'answer_key' | 'syllabus' | 'scheme' | 'previous_paper' | 'admission';
 export type PostStatus = 'published' | 'draft' | 'archived';
 
 export interface FAQItem {

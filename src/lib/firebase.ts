@@ -274,11 +274,9 @@ export async function verifyAdminAuthorization(user: User): Promise<boolean> {
     const snap = await getDoc(adminDocRef);
     if (snap.exists()) {
       const data = snap.data();
-      return (
-        data.uid === user.uid &&
-        data.role === 'admin' &&
-        data.active === true
-      );
+      const uidMatches = !data.uid || data.uid === user.uid;
+      const isActive = data.active !== false;
+      return uidMatches && data.role === 'admin' && isActive;
     }
   } catch (err) {
     console.warn('Error checking admin document in admins collection:', err);
