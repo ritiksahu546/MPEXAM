@@ -213,47 +213,58 @@ export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean
 }
 
 /**
- * Authorized Bootstrap Super Admin Emails (must also have emailVerified === true).
- * All other admins MUST have an explicit active document in Firestore `admins/{uid}` with `role: 'admin'`.
+ * Primary Authorized Administrator for Firebase Project: mpexam2-c4af5.
+ * Bound strictly to both Firebase Authentication UID and email address.
+ * Any additional administrators MUST have an explicit Firestore `admins/{uid}`
+ * document with `uid === user.uid`, `role === 'admin'`, and `active === true`.
  */
-export const SUPER_ADMIN_EMAILS = [
-  'gig.ritik546@gmail.com',
-  'admin@mpexamupdate.in'
-];
+export const PRIMARY_ADMIN_UID = '41vHkySDajYAO8HAjhfNVHRJTfH2';
+export const PRIMARY_ADMIN_EMAIL = 'gig.ritik546@gmail.com';
 
 /**
  * Strict Admin authorization check:
- * 1. Verified bootstrap super-admin email (e.g., Google Sign-In with verified email) -> syncs `admins/{uid}` document.
- * 2. Explicit Firestore `admins/{uid}` record with `role === 'admin'` and `active !== false`.
+ * 1. Primary authorized admin UID (`41vHkySDajYAO8HAjhfNVHRJTfH2`) matching `gig.ritik546@gmail.com`
+ *    -> ensures/syncs their `admins/{uid}` record in Firestore.
+ * 2. Delegated admins -> requires an explicit Firestore `admins/{uid}` document with
+ *    `uid === user.uid`, `role === 'admin'`, and `active === true`.
  * Never grants admin access to arbitrary authenticated users.
  */
 export async function verifyAdminAuthorization(user: User): Promise<boolean> {
   const userEmail = (user.email || '').toLowerCase().trim();
-  const isVerifiedSuperAdmin =
-    Boolean(user.emailVerified) &&
-    SUPER_ADMIN_EMAILS.some(e => e.toLowerCase() === userEmail);
+  const isPrimaryAdmin =
+    user.uid === PRIMARY_ADMIN_UID &&
+    userEmail === PRIMARY_ADMIN_EMAIL.toLowerCase();
 
-  // 1. Designated verified Super Admins can bootstrap their `admins/{uid}` record
-  if (isVerifiedSuperAdmin) {
+  // 1. Primary authorized administrator (UID + email bound)
+  if (isPrimaryAdmin) {
     if (db) {
       try {
         const adminDocRef = doc(db, 'admins', user.uid);
-        await setDoc(adminDocRef, {
-          uid: user.uid,
-          email: userEmail,
-          role: 'admin',
-          active: true,
-          displayName: user.displayName || 'Authorized Admin',
-          updatedAt: new Date().toISOString()
-        }, { merge: true });
+        const now = new Date().toISOString();
+        const existingSnap = await getDoc(adminDocRef).catch(() => null);
+        const existingData = existingSnap?.exists() ? existingSnap.data() : null;
+
+        await setDoc(
+          adminDocRef,
+          {
+            uid: user.uid,
+            email: userEmail,
+            role: 'admin',
+            active: true,
+            displayName: user.displayName || existingData?.displayName || 'MP Exam Update Admin',
+            createdAt: existingData?.createdAt || now,
+            updatedAt: now
+          },
+          { merge: true }
+        );
       } catch (writeErr) {
-        console.warn('Notice syncing super admin doc:', writeErr);
+        console.warn('Notice syncing primary admin doc:', writeErr);
       }
     }
     return true;
   }
 
-  // 2. For all other accounts (including unverified email/password sign-ins), require explicit `admins/{uid}` document
+  // 2. Delegated admins require an explicit active `admins/{uid}` record in Firestore
   if (!db) {
     return false;
   }
@@ -263,10 +274,11 @@ export async function verifyAdminAuthorization(user: User): Promise<boolean> {
     const snap = await getDoc(adminDocRef);
     if (snap.exists()) {
       const data = snap.data();
-      if (data.active === false) {
-        return false;
-      }
-      return data.role === 'admin';
+      return (
+        data.uid === user.uid &&
+        data.role === 'admin' &&
+        data.active === true
+      );
     }
   } catch (err) {
     console.warn('Error checking admin document in admins collection:', err);
@@ -274,3 +286,4 @@ export async function verifyAdminAuthorization(user: User): Promise<boolean> {
 
   return false;
 }
+

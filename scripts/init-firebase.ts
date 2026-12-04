@@ -88,13 +88,43 @@ async function run() {
   const cred = await signInWithEmailAndPassword(auth, adminEmail, adminPassword);
   console.log(`[Firebase Init] Authenticated UID: ${cred.user.uid}`);
 
-  // Verify admin document exists
-  const adminSnap = await getDoc(doc(db, 'admins', cred.user.uid));
-  if (!adminSnap.exists() || adminSnap.data()?.role !== 'admin') {
+  const PRIMARY_ADMIN_UID = '41vHkySDajYAO8HAjhfNVHRJTfH2';
+  const PRIMARY_ADMIN_EMAIL = 'gig.ritik546@gmail.com';
+  const isPrimaryAdmin =
+    cred.user.uid === PRIMARY_ADMIN_UID &&
+    (cred.user.email || '').toLowerCase().trim() === PRIMARY_ADMIN_EMAIL;
+
+  // Verify or bootstrap admin document in `admins/{uid}`
+  const adminRef = doc(db, 'admins', cred.user.uid);
+  const adminSnap = await getDoc(adminRef);
+  if (!adminSnap.exists()) {
+    if (isPrimaryAdmin) {
+      if (!isDryRun) {
+        const now = new Date().toISOString();
+        await setDoc(adminRef, {
+          uid: cred.user.uid,
+          email: PRIMARY_ADMIN_EMAIL,
+          role: 'admin',
+          active: true,
+          displayName: cred.user.displayName || 'MP Exam Update Admin',
+          createdAt: now,
+          updatedAt: now
+        });
+        console.log(`[Firebase Init] Created primary admin record: admins/${cred.user.uid}`);
+      } else {
+        console.log(`[Firebase Init] [dry-run] Would create primary admin record: admins/${cred.user.uid}`);
+      }
+    } else {
+      await signOut(auth);
+      throw new Error(
+        `Signed-in user ${cred.user.uid} is not authorized as an administrator.\n` +
+        `Create an active admins/${cred.user.uid} document (role: "admin", active: true) or sign in with the primary admin account.`
+      );
+    }
+  } else if (adminSnap.data()?.role !== 'admin' || adminSnap.data()?.active !== true) {
     await signOut(auth);
     throw new Error(
-      `Signed-in user ${cred.user.uid} does not have an active admins/${cred.user.uid} document with role: "admin".\n` +
-      'Create that document in Firebase Console -> Firestore Database -> admins collection first.'
+      `Signed-in user ${cred.user.uid} does not have an active admin role in admins/${cred.user.uid}.`
     );
   }
 

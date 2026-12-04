@@ -155,30 +155,43 @@ export default function App() {
     if (auth) {
       const unsubscribe = onAuthStateChanged(auth, async (user) => {
         if (user) {
+          let isAuthorized = false;
           try {
-            const isAuthorized = await verifyAdminAuthorization(user);
-            if (isAuthorized) {
-              const adminUser: UserProfile = {
-                uid: user.uid,
-                email: user.email || '',
-                displayName: user.displayName || 'Authorized Admin',
-                role: 'admin',
-                isAdmin: true
-              };
-              setCurrentUser(adminUser);
-              const adminPosts = await getAllPostsForAdmin();
-              setPosts(adminPosts);
-            } else {
-              console.warn(`User ${user.email} is not authorized in admins collection. Signing out.`);
-              await logOut();
-              setCurrentUser(null);
-              const publicPosts = await getPosts();
-              setPosts(publicPosts);
-            }
+            // Ensure fresh Auth ID token is ready before Firestore checks
+            await user.getIdToken().catch(() => {});
+            isAuthorized = await verifyAdminAuthorization(user);
           } catch (authErr) {
-            console.error('Error verifying admin authorization:', authErr);
+            console.warn('Admin authorization verification notice:', authErr);
             await logOut();
             setCurrentUser(null);
+            return;
+          }
+
+          if (isAuthorized) {
+            const adminUser: UserProfile = {
+              uid: user.uid,
+              email: user.email || '',
+              displayName: user.displayName || 'Authorized Admin',
+              role: 'admin',
+              isAdmin: true
+            };
+            setCurrentUser(adminUser);
+
+            // Fetch admin posts independently so a Firestore rule sync notice never signs out an authorized admin
+            try {
+              const adminPosts = await getAllPostsForAdmin();
+              setPosts(adminPosts);
+            } catch (postErr) {
+              console.warn('Admin posts load notice (falling back to published posts):', postErr);
+              const fallbackPosts = await getPosts().catch(() => []);
+              setPosts(fallbackPosts);
+            }
+          } else {
+            console.warn(`User ${user.email} is not authorized in admins collection. Signing out.`);
+            await logOut();
+            setCurrentUser(null);
+            const publicPosts = await getPosts().catch(() => []);
+            setPosts(publicPosts);
           }
         } else {
           setCurrentUser(null);

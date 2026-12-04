@@ -27,14 +27,10 @@ import {
   getDocs, 
   doc, 
   setDoc, 
-  updateDoc, 
   deleteDoc,
   getDoc,
   query,
-  where,
-  orderBy,
-  limit,
-  increment
+  where
 } from 'firebase/firestore';
 
 const STORAGE_KEYS = {
@@ -197,8 +193,12 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
   }
 
   if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDocs(collection(db, 'posts'));
+    if (!auth?.currentUser) {
+      return await getPosts();
+    }
+
+    const fetchAllFromFirestore = async (): Promise<Post[]> => {
+      const snap = await getDocs(collection(db!, 'posts'));
       const firestorePosts = snap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
       firestorePosts.sort((a, b) => {
         const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
@@ -210,9 +210,27 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
         localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(firestorePosts));
       } catch {}
       return firestorePosts;
+    };
+
+    try {
+      return await fetchAllFromFirestore();
     } catch (error) {
+      if (isFirestorePermissionError(error)) {
+        // Retry once after forcing a fresh Auth ID token in case Firestore attached the token late
+        try {
+          await auth.currentUser.getIdToken(true);
+          return await fetchAllFromFirestore();
+        } catch (retryError) {
+          if (isFirestorePermissionError(retryError)) {
+            console.warn(
+              'Firestore admin posts list denied by deployed security rules. Publish the updated firestore.rules (with `isAdmin() || existing().status == "published"` on /posts/{postId}) to mpexam2-c4af5. Falling back to published posts.'
+            );
+            return await getPosts();
+          }
+          throw retryError;
+        }
+      }
       console.error('Firestore admin posts fetch error:', error);
-      // Propagate Firestore load failure
       throw error;
     }
   }
@@ -328,7 +346,8 @@ export async function togglePublishPost(postId: string, publish: boolean): Promi
   return await savePost(post);
 }
 
-// Requirement #18: Scalable view counter with session throttling
+// Scalable session-throttled local view counter (GA4 G-P5KNLHEMJS tracks real page views;
+// Firestore posts remain strictly admin-writable with zero public writes)
 export async function incrementPostViews(postId: string): Promise<void> {
   if (typeof window === 'undefined') return;
   const sessionKey = `viewed_${postId}`;
@@ -337,33 +356,19 @@ export async function incrementPostViews(postId: string): Promise<void> {
   }
   sessionStorage.setItem(sessionKey, '1');
 
-  let resolvedDocId = postId;
-
-  // Update local
+  // Update local session cache only
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.POSTS);
     if (stored) {
       const posts: Post[] = JSON.parse(stored);
       const post = posts.find(p => p.id === postId || p.slug === postId);
       if (post) {
-        resolvedDocId = post.id;
         post.viewCount = (post.viewCount || 0) + 1;
         localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(posts));
       }
     }
   } catch (e) {
     console.warn('Local view counter error:', e);
-  }
-
-  // Increment Firestore
-  if (isFirebaseConfigured && db && resolvedDocId) {
-    try {
-      await updateDoc(doc(db, 'posts', resolvedDocId), {
-        viewCount: increment(1)
-      });
-    } catch {
-      // Non-blocking for analytics
-    }
   }
 }
 

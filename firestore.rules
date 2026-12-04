@@ -9,32 +9,34 @@ service cloud.firestore {
 
     // ==========================================
     // AUTHENTICATION & AUTHORIZATION HELPERS
+    // Firebase Project: mpexam2-c4af5
     // ==========================================
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    // Primary Authorized Administrator (strictly bound to Firebase Auth UID + email)
+    function isPrimaryAdmin() {
+      return isSignedIn() &&
+        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
+        (
+          !('email' in request.auth.token) ||
+          request.auth.token.email.lower() == 'gig.ritik546@gmail.com'
+        );
     }
 
-    // Bootstrap Super Admin (strictly requires verified email to block email spoofing)
-    function isSuperAdmin() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'gig.ritik546@gmail.com' ||
-        request.auth.token.email == 'admin@mpexamupdate.in'
-      );
-    }
-
-    // Role-based admin check backed by Firestore admins/{uid} document (never grants access to all authenticated users)
+    // Role-based admin authorization:
+    // Grants admin access ONLY to the Primary Admin UID or an explicit active `admins/{uid}` record.
+    // Never grants admin access to arbitrary authenticated users.
     function isAdmin() {
       return isSignedIn() && (
-        isSuperAdmin() ||
+        isPrimaryAdmin() ||
         (
           exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.uid == request.auth.uid &&
           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active != false
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
         )
       );
     }
@@ -67,8 +69,20 @@ service cloud.firestore {
       return !(key in data) || data[key] == null || data[key] is number;
     }
 
-    function optList(data, key, maxItems) {
-      return !(key in data) || data[key] == null || (data[key] is list && data[key].size() <= maxItems);
+    function optStrList(data, key, maxItems) {
+      return !(key in data) || data[key] == null || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function optMapList(data, key, maxItems) {
+      return !(key in data) || data[key] == null || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is map)
+      );
     }
 
     // ==========================================
@@ -137,20 +151,8 @@ service cloud.firestore {
         optStr(data, 'publishedAt', 64) &&
         optBool(data, 'featured') &&
         optNum(data, 'viewCount') &&
-        optList(data, 'tags', 30) &&
-        optList(data, 'faqs', 30);
-    }
-
-    function isValidViewCountIncrement() {
-      return existing().status == 'published' &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['viewCount']) &&
-        incoming().viewCount is number &&
-        incoming().viewCount >= 0 &&
-        (
-          !('viewCount' in existing()) ||
-          !(existing().viewCount is number) ||
-          (incoming().viewCount >= existing().viewCount && incoming().viewCount <= existing().viewCount + 5)
-        );
+        optStrList(data, 'tags', 30) &&
+        optMapList(data, 'faqs', 30);
     }
 
     function isValidCategory(data) {
@@ -252,7 +254,7 @@ service cloud.firestore {
       return (
         settingId == 'media_library' &&
         data.keys().hasOnly(['items', 'updatedAt']) &&
-        optList(data, 'items', 500) &&
+        optMapList(data, 'items', 500) &&
         optStr(data, 'updatedAt', 64)
       ) || (
         settingId != 'media_library' &&
@@ -275,22 +277,21 @@ service cloud.firestore {
     // COLLECTION SECURITY RULES
     // ==========================================
 
-    // Connection health-check document
+    // Connection health-check document (public read of connection probe only; admin write)
     match /test/{testId} {
-      allow get: if isValidId(testId);
+      allow get: if isValidId(testId) && testId == 'connection';
       allow create, update, delete: if isAdmin() && isValidId(testId);
     }
 
-    // Posts collection: Public reads ONLY published posts; Admin has full validated CRUD;
-    // Public visitors may ONLY increment viewCount on published posts.
+    // Posts collection:
+    // - isAdmin() MUST be evaluated first so unfiltered admin queries & non-existent doc reads short-circuit cleanly.
+    // - Public visitors can read ONLY published posts (`status == 'published'`).
+    // - Unpublished drafts & archived posts are strictly restricted to authorized admins.
+    // - All writes (create, update, delete) are restricted to authorized admins only.
     match /posts/{postId} {
-      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
-      allow list: if existing().status == 'published' || isAdmin();
-      allow create: if isValidId(postId) && isValidPost(incoming()) && isAdmin();
-      allow update: if isValidId(postId) && (
-        (isAdmin() && isValidPost(incoming())) ||
-        isValidViewCountIncrement()
-      );
+      allow get: if isValidId(postId) && (isAdmin() || (resource != null && existing().status == 'published'));
+      allow list: if isAdmin() || existing().status == 'published';
+      allow create, update: if isValidId(postId) && isValidPost(incoming()) && isAdmin();
       allow delete: if isValidId(postId) && isAdmin();
     }
 
@@ -326,38 +327,41 @@ service cloud.firestore {
       allow delete: if isValidId(linkId) && isAdmin();
     }
 
-    // Site settings (general settings public read; media_library admin-only)
+    // Settings collection:
+    // - Public visitors may read ONLY `settings/general`.
+    // - `settings/media_library` and all other documents are strictly Admin-only.
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && (settingId != 'media_library' || isAdmin());
+      allow get: if isValidId(settingId) && (settingId == 'general' || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(settingId) && isValidSettingsDoc(incoming(), settingId) && isAdmin();
       allow delete: if isValidId(settingId) && isAdmin();
     }
 
+    // Site settings collection:
+    // - Public visitors may read ONLY `siteSettings/general`.
     match /siteSettings/{settingId} {
-      allow get: if isValidId(settingId);
+      allow get: if isValidId(settingId) && (settingId == 'general' || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(settingId) && isValidSettingsDoc(incoming(), settingId) && isAdmin();
       allow delete: if isValidId(settingId) && isAdmin();
     }
 
-    // Homepage sections visibility config
+    // Homepage sections visibility config:
+    // - Public visitors may read ONLY `homepageSections/config`.
     match /homepageSections/{sectionId} {
-      allow get: if isValidId(sectionId);
+      allow get: if isValidId(sectionId) && (sectionId == 'config' || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(sectionId) && isValidHomepageConfig(incoming()) && isAdmin();
       allow delete: if isValidId(sectionId) && isAdmin();
     }
 
-    // Authorized Admin RBAC directory (strictly isolated PII, never publicly readable or writable)
+    // Authorized Admin RBAC directory (strictly private admin data — never publicly accessible)
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming(), adminId) && (
-        isAdmin() ||
-        (request.auth.uid == adminId && isSuperAdmin())
-      );
-      allow delete: if isAdmin() && isValidId(adminId) && request.auth.uid != adminId;
+      allow create, update: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming(), adminId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(adminId) && request.auth.uid != adminId && adminId != '41vHkySDajYAO8HAjhfNVHRJTfH2';
     }
   }
 }
+

@@ -5,24 +5,23 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isSuperAdmin() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'gig.ritik546@gmail.com' ||
-        request.auth.token.email == 'admin@mpexamupdate.in'
-      );
+    function isPrimaryAdmin() {
+      return isSignedIn() &&
+        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
+        (
+          !('email' in request.auth.token) ||
+          request.auth.token.email.lower() == 'gig.ritik546@gmail.com'
+        );
     }
 
     function isAdmin() {
       return isSignedIn() && (
-        isSuperAdmin() ||
+        isPrimaryAdmin() ||
         (
           firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) &&
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.uid == request.auth.uid &&
           firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
-          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active != false
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active == true
         )
       );
     }
