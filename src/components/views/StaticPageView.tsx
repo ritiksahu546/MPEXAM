@@ -2,6 +2,7 @@ import React from 'react';
 import { Breadcrumbs } from '../common/Breadcrumbs';
 import { SEOHead } from '../common/SEOHead';
 import { SiteSettings } from '../../types';
+import { openCookiePreferences } from '../../utils/analytics';
 import { ShieldCheck, Mail, Send, MessageCircle, Phone, AlertTriangle, FileText, Sparkles, Building } from 'lucide-react';
 
 interface Props {
@@ -133,23 +134,81 @@ export const StaticPageView: React.FC<Props> = ({ pageType, settings, onNavigate
     },
     'privacy-policy': {
       title: 'गोपनीयता नीति (Privacy Policy)',
-      subtitle: 'आपकी निजता और डेटा सुरक्षा के प्रति हमारी प्रतिबद्धता',
+      subtitle: 'आपकी निजता, कुकीज़ और डेटा सुरक्षा के प्रति हमारी प्रतिबद्धता',
       content: (
         <div className="space-y-4 text-slate-800 text-sm leading-relaxed">
           <p>
-            MP Exam Update पर हम अपने पाठकों की गोपनीयता का अत्यधिक सम्मान करते हैं। यह नीति स्पष्ट करती है कि जब आप हमारी वेबसाइट पर आते हैं, तो कौन सी जानकारी एकत्र की जा सकती है और उसका उपयोग कैसे किया जाता है।
+            <strong>MP Exam Update (mpexamupdates.in)</strong> पर हम अपने पाठकों की गोपनीयता का अत्यधिक सम्मान करते हैं। यह नीति स्पष्ट करती है कि जब आप हमारी वेबसाइट पर आते हैं, तो कौन सी गैर-व्यक्तिगत जानकारी एकत्र की जा सकती है और उसका उपयोग कैसे किया जाता है।
           </p>
-          <h4 className="font-bold text-slate-900">1. लॉग फाइल्स और एनालिटिक्स</h4>
+
+          <h4 className="font-bold text-slate-900">1. Google Analytics 4 (GA4) एवं वेबसाइट एनालिटिक्स</h4>
           <p className="text-xs sm:text-sm text-slate-700">
-            अन्य अधिकांश वेबसाइटों की तरह हम मानक लॉग फाइलों और कुकीज़ (Google Analytics) का उपयोग उपयोगकर्ता अनुभव को बेहतर बनाने, पृष्ठ लोड गति को मापने तथा आगंतुकों की संख्या का सांख्यिकीय विश्लेषण करने हेतु करते हैं।
+            हम अपनी वेबसाइट के प्रदर्शन को समझने, लोकप्रिय सरकारी भर्तियों व परीक्षा श्रेणियों की पहचान करने और उपयोगकर्ता अनुभव को बेहतर बनाने के लिए <strong>Google Analytics 4 (GA4)</strong> का उपयोग करते हैं। GA4 प्रथम-पक्ष कुकीज़ (जैसे <code className="bg-slate-100 px-1 py-0.5 rounded text-xs">_ga</code>) के माध्यम से निम्नलिखित अनाम एवं समेकित (aggregated) जानकारी एकत्र कर सकता है:
           </p>
-          <h4 className="font-bold text-slate-900">2. कुकीज़ एवं गूगल एडसेंस (Google AdSense)</h4>
+          <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-700">
+            <li>देखे गए सार्वजनिक पृष्ठ (Page views), श्रेणी ब्राउज़िंग और साइट पर बिताया गया समय।</li>
+            <li>वेबसाइट पर किए गए सामान्य इंटरैक्शन जैसे भर्ती विवरण देखना, ऑनलाइन आवेदन/आधिकारिक नोटिफिकेशन लिंक क्लिक, पीडीएफ डाउनलोड, साइट खोज, शेयर और बुकमार्क एक्शन।</li>
+            <li>डिवाइस का प्रकार, ब्राउज़र, स्क्रीन रिज़ॉल्यूशन और सामान्य भौगोलिक क्षेत्र (अनुमानित शहर/राज्य स्तर, बिना सटीक व्यक्तिगत पहचान के)।</li>
+          </ul>
           <p className="text-xs sm:text-sm text-slate-700">
-            तृतीय-पक्ष विक्रेता, जिसमें Google शामिल है, हमारी वेबसाइट पर आपके पिछले विज़िट के आधार पर विज्ञापन प्रदर्शित करने के लिए कुकीज़ (DoubleClick DART Cookie) का उपयोग कर सकते हैं। पाठक Google की विज्ञापन और सामग्री नेटवर्क गोपनीयता नीति पर जाकर व्यक्तिगत विज्ञापनों से बाहर निकल सकते हैं।
+            <strong>व्यक्तिगत जानकारी (PII) सुरक्षा:</strong> हम कभी भी आपका नाम, ईमेल पता, मोबाइल नंबर, आधार संख्या, रोल नंबर या किसी भी प्रकार की संवेदनशील व्यक्तिगत पहचान योग्य जानकारी (PII) Google Analytics को नहीं भेजते। एडमिन एवं ऑथेंटिकेशन पृष्ठों को एनालिटिक्स ट्रैकिंग से पूर्णतः बाहर रखा गया है।
           </p>
-          <h4 className="font-bold text-slate-900">3. व्यक्तिगत जानकारी का संग्रह</h4>
+
+          <h4 className="font-bold text-slate-900">2. कुकी सहमति एवं ऑप्ट-आउट विकल्प (Cookie Consent &amp; Opt-Out)</h4>
           <p className="text-xs sm:text-sm text-slate-700">
-            हम सामान्य पाठकों से कोई व्यक्तिगत पहचान योग्य जानकारी (जैसे आधार संख्या, बैंक विवरण अथवा पासवर्ड) कभी नहीं मांगते। किसी भी प्रकार की धोखाधड़ी से सावधान रहें।
+            हम <strong>Google Consent Mode v2</strong> का पालन करते हैं। आप किसी भी समय नीचे दिए गए बटन पर क्लिक करके अपनी कुकी प्राथमिकता बदल सकते हैं या एनालिटिक्स ट्रैकिंग को बंद (Decline) कर सकते हैं। अस्वीकार करने पर हमारी वेबसाइट Google Analytics ट्रैकिंग को अक्षम कर देती है और मौजूदा एनालिटिक्स कुकीज़ हटा देती है।
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => openCookiePreferences()}
+              className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-2xs"
+            >
+              कुकी एवं एनालिटिक्स सेटिंग्स बदलें (Manage Cookie Preferences)
+            </button>
+            <a
+              href="https://tools.google.com/dlpage/gaoptout"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-blue-700 hover:underline"
+            >
+              Google Analytics Opt-out Browser Add-on ↗
+            </a>
+          </div>
+          <p className="text-xs text-slate-600">
+            Google डेटा का उपयोग कैसे करता है, इसके विस्तृत विवरण के लिए{' '}
+            <a
+              href="https://policies.google.com/technologies/partner-sites"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 hover:underline font-medium"
+            >
+              Google Partner Sites Privacy Policy
+            </a>{' '}
+            देखें।
+          </p>
+
+          <h4 className="font-bold text-slate-900">3. कुकीज़ एवं गूगल एडसेंस (Google AdSense)</h4>
+          <p className="text-xs sm:text-sm text-slate-700">
+            तृतीय-पक्ष विक्रेता, जिसमें Google शामिल है, हमारी वेबसाइट पर आपके पिछले विज़िट के आधार पर विज्ञापन प्रदर्शित करने के लिए कुकीज़ (DoubleClick DART Cookie) का उपयोग कर सकते हैं। पाठक{' '}
+            <a
+              href="https://adssettings.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 hover:underline font-medium"
+            >
+              Google Ad Settings
+            </a>{' '}
+            पर जाकर व्यक्तिगत विज्ञापनों से बाहर निकल सकते हैं।
+          </p>
+
+          <h4 className="font-bold text-slate-900">4. स्थानीय स्टोरेज (Local Storage) एवं व्यक्तिगत डेटा सुरक्षा</h4>
+          <p className="text-xs sm:text-sm text-slate-700">
+            आपकी सुरक्षित की गई नौकरियां (Bookmarks), हाल की खोजें और कुकी प्राथमिकताएं केवल आपके अपने ब्राउज़र के Local Storage में सुरक्षित रहती हैं। हम सामान्य पाठकों से कोई व्यक्तिगत पहचान योग्य जानकारी (जैसे आधार संख्या, बैंक विवरण अथवा पासवर्ड) कभी नहीं मांगते। किसी भी गोपनीयता संबंधी प्रश्न के लिए{' '}
+            <a href={`mailto:${settings.contactEmail}`} className="text-blue-700 font-semibold hover:underline">
+              {settings.contactEmail}
+            </a>{' '}
+            पर संपर्क करें।
           </p>
         </div>
       )

@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { Share2, Check, Copy, MessageCircle, Send } from 'lucide-react';
+import { trackJobShare } from '../../utils/analytics';
 
 interface Props {
   title: string;
   url: string;
+  postSlug?: string;
 }
 
-export const ShareButtons: React.FC<Props> = ({ title, url }) => {
+export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
   const [copied, setCopied] = useState(false);
 
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
+  const resolvedSlug = postSlug || cleanPath.replace(/^\/?(job|post)\//, '').replace(/^\//, '');
   const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${cleanPath}` : url;
   const shareText = encodeURIComponent(`${title}\nपूरी जानकारी यहाँ देखें:\n${fullUrl}`);
   const encodedUrl = encodeURIComponent(fullUrl);
@@ -18,6 +21,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(`${title} - ${fullUrl}`);
       setCopied(true);
+      trackJobShare('copy_link', title, resolvedSlug);
       setTimeout(() => setCopied(false), 2500);
     }
   };
@@ -28,6 +32,8 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
         title,
         text: title,
         url: fullUrl
+      }).then(() => {
+        trackJobShare('native_share', title, resolvedSlug);
       }).catch(() => {});
     } else {
       handleCopy();
@@ -53,6 +59,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
           href={`https://api.whatsapp.com/send?text=${shareText}`}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackJobShare('whatsapp', title, resolvedSlug)}
           className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <MessageCircle className="w-4 h-4" />
@@ -63,6 +70,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
           href={`https://t.me/share/url?url=${encodedUrl}&text=${shareText}`}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackJobShare('telegram', title, resolvedSlug)}
           className="flex items-center justify-center gap-2 bg-sky-500 hover:bg-sky-600 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <Send className="w-4 h-4" />
@@ -73,6 +81,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
           href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackJobShare('facebook', title, resolvedSlug)}
           className="flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <span className="font-bold">f</span>
@@ -80,8 +89,9 @@ export const ShareButtons: React.FC<Props> = ({ title, url }) => {
         </a>
 
         <button
+          type="button"
           onClick={handleCopy}
-          className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors border border-slate-200"
+          className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors border border-slate-200 cursor-pointer"
         >
           {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-600" />}
           <span>{copied ? 'कॉपी हुआ' : 'कॉपी लिंक'}</span>

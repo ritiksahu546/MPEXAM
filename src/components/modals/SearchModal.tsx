@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, Clock, ArrowRight, Building, Sparkles, AlertCircle, Calendar } from 'lucide-react';
 import { Post } from '../../types';
+import { trackSiteSearch } from '../../utils/analytics';
 
 interface Props {
   isOpen: boolean;
@@ -68,7 +69,10 @@ export const SearchModal: React.FC<Props> = ({
   };
 
   const handleSelect = (slug: string, termToSave?: string) => {
-    if (termToSave) saveSearchTerm(termToSave);
+    if (termToSave) {
+      saveSearchTerm(termToSave);
+      trackSiteSearch(termToSave, 'search_modal', filteredPosts.length, selectedType);
+    }
     onClose();
     onSelectPost(slug);
   };
@@ -91,6 +95,17 @@ export const SearchModal: React.FC<Props> = ({
       Boolean(tagsMatch)
     );
   });
+
+  // Debounced GA4 search tracking when user finishes typing a search query
+  useEffect(() => {
+    if (!isOpen) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return;
+    const timer = window.setTimeout(() => {
+      trackSiteSearch(trimmed, 'search_modal', filteredPosts.length, selectedType);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, query, selectedType, filteredPosts.length]);
 
   const suggestions = [
     'MP Police Constable',

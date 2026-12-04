@@ -2,108 +2,362 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Default deny catch-all
+    // Global safety net: deny everything by default
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Helper functions
+    // ==========================================
+    // AUTHENTICATION & AUTHORIZATION HELPERS
+    // ==========================================
+
     function isSignedIn() {
       return request.auth != null;
     }
 
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrap Super Admin (strictly requires verified email to block email spoofing)
     function isSuperAdmin() {
-      return isSignedIn() && (
+      return isEmailVerified() && (
         request.auth.token.email == 'gig.ritik546@gmail.com' ||
         request.auth.token.email == 'admin@mpexamupdate.in'
       );
     }
 
+    // Role-based admin check backed by Firestore admins/{uid} document (never grants access to all authenticated users)
     function isAdmin() {
       return isSignedIn() && (
         isSuperAdmin() ||
         (
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) && 
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active != false
         )
       );
     }
 
+    // ==========================================
+    // VALIDATION PRIMITIVES
+    // ==========================================
+
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // Connection test document
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || data[key] == null || data[key] is bool;
+    }
+
+    function optNum(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function optList(data, key, maxItems) {
+      return !(key in data) || data[key] == null || (data[key] is list && data[key].size() <= maxItems);
+    }
+
+    // ==========================================
+    // ENTITY VALIDATION BLUEPRINTS
+    // ==========================================
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['title', 'slug', 'categoryId', 'postType', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'titleHindi', 'slug', 'excerpt', 'content',
+          'category', 'categoryId', 'categoryName', 'tags', 'featuredImage',
+          'notificationPdf', 'notificationLink', 'organization', 'postType',
+          'applicationStartDate', 'applicationLastDate', 'examDate',
+          'vacancy', 'qualification', 'ageLimit', 'ageRelaxation',
+          'applicationFee', 'salary', 'employmentType', 'location',
+          'selectionProcess', 'examPattern', 'syllabus', 'documentsRequired',
+          'howToApply', 'applyLink', 'officialWebsite', 'admitCardLink',
+          'resultLink', 'answerKeyLink', 'seoTitle', 'seoDescription',
+          'focusKeyword', 'secondaryKeywords', 'canonicalUrl',
+          'status', 'featured', 'viewCount', 'createdAt', 'updatedAt',
+          'publishedAt', 'faqs'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 180 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 100 &&
+        data.postType in ['job', 'admit_card', 'result', 'answer_key', 'syllabus', 'scheme', 'previous_paper'] &&
+        data.status in ['published', 'draft', 'archived'] &&
+        optStr(data, 'id', 128) &&
+        optStr(data, 'titleHindi', 300) &&
+        optStr(data, 'excerpt', 1500) &&
+        optStr(data, 'content', 100000) &&
+        optStr(data, 'category', 100) &&
+        optStr(data, 'categoryName', 120) &&
+        optStr(data, 'organization', 200) &&
+        optStr(data, 'featuredImage', 1000) &&
+        optStr(data, 'notificationPdf', 1000) &&
+        optStr(data, 'notificationLink', 1000) &&
+        optStr(data, 'applicationStartDate', 80) &&
+        optStr(data, 'applicationLastDate', 80) &&
+        optStr(data, 'examDate', 120) &&
+        optStr(data, 'vacancy', 150) &&
+        optStr(data, 'qualification', 500) &&
+        optStr(data, 'ageLimit', 300) &&
+        optStr(data, 'ageRelaxation', 1000) &&
+        optStr(data, 'applicationFee', 1000) &&
+        optStr(data, 'salary', 200) &&
+        optStr(data, 'employmentType', 100) &&
+        optStr(data, 'location', 150) &&
+        optStr(data, 'selectionProcess', 2000) &&
+        optStr(data, 'examPattern', 4000) &&
+        optStr(data, 'syllabus', 4000) &&
+        optStr(data, 'documentsRequired', 2000) &&
+        optStr(data, 'howToApply', 4000) &&
+        optStr(data, 'applyLink', 1000) &&
+        optStr(data, 'officialWebsite', 1000) &&
+        optStr(data, 'admitCardLink', 1000) &&
+        optStr(data, 'resultLink', 1000) &&
+        optStr(data, 'answerKeyLink', 1000) &&
+        optStr(data, 'seoTitle', 250) &&
+        optStr(data, 'seoDescription', 400) &&
+        optStr(data, 'focusKeyword', 150) &&
+        optStr(data, 'secondaryKeywords', 400) &&
+        optStr(data, 'canonicalUrl', 500) &&
+        optStr(data, 'createdAt', 64) &&
+        optStr(data, 'updatedAt', 64) &&
+        optStr(data, 'publishedAt', 64) &&
+        optBool(data, 'featured') &&
+        optNum(data, 'viewCount') &&
+        optList(data, 'tags', 30) &&
+        optList(data, 'faqs', 30);
+    }
+
+    function isValidViewCountIncrement() {
+      return existing().status == 'published' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['viewCount']) &&
+        incoming().viewCount is number &&
+        incoming().viewCount >= 0 &&
+        (
+          !('viewCount' in existing()) ||
+          !(existing().viewCount is number) ||
+          (incoming().viewCount >= existing().viewCount && incoming().viewCount <= existing().viewCount + 5)
+        );
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['nameHindi', 'nameEnglish', 'slug']) &&
+        data.keys().hasOnly([
+          'id', 'nameHindi', 'nameEnglish', 'slug', 'description',
+          'image', 'seoTitle', 'seoDescription', 'order', 'icon', 'count', 'active'
+        ]) &&
+        data.nameHindi is string && data.nameHindi.size() >= 1 && data.nameHindi.size() <= 120 &&
+        data.nameEnglish is string && data.nameEnglish.size() >= 1 && data.nameEnglish.size() <= 120 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 &&
+        optStr(data, 'id', 100) &&
+        optStr(data, 'description', 600) &&
+        optStr(data, 'image', 500) &&
+        optStr(data, 'seoTitle', 200) &&
+        optStr(data, 'seoDescription', 350) &&
+        optStr(data, 'icon', 60) &&
+        optNum(data, 'order') &&
+        optNum(data, 'count') &&
+        optBool(data, 'active');
+    }
+
+    function isValidTag(data) {
+      return data.keys().hasAll(['name', 'slug']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'postCount']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 &&
+        optStr(data, 'id', 100) &&
+        optNum(data, 'postCount');
+    }
+
+    function isValidAdSlot(data) {
+      return data.keys().hasAll(['enabled']) &&
+        data.keys().hasOnly([
+          'id', 'slot', 'slotKey', 'name', 'label', 'enabled', 'isActive',
+          'provider', 'code', 'adCode', 'format', 'minHeight', 'startDate', 'endDate'
+        ]) &&
+        data.enabled is bool &&
+        optStr(data, 'id', 100) &&
+        optStr(data, 'slot', 64) &&
+        optStr(data, 'slotKey', 64) &&
+        optStr(data, 'name', 120) &&
+        optStr(data, 'label', 120) &&
+        optBool(data, 'isActive') &&
+        optStr(data, 'provider', 64) &&
+        optStr(data, 'code', 10000) &&
+        optStr(data, 'adCode', 10000) &&
+        optStr(data, 'format', 64) &&
+        optNum(data, 'minHeight') &&
+        optStr(data, 'startDate', 64) &&
+        optStr(data, 'endDate', 64);
+    }
+
+    function isValidImportantLink(data) {
+      return data.keys().hasAll(['title', 'url']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'titleHindi', 'url', 'buttonLabel',
+          'description', 'icon', 'category', 'active'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        data.url is string && data.url.size() >= 1 && data.url.size() <= 1000 &&
+        optStr(data, 'id', 100) &&
+        optStr(data, 'titleHindi', 150) &&
+        optStr(data, 'buttonLabel', 80) &&
+        optStr(data, 'description', 300) &&
+        optStr(data, 'icon', 60) &&
+        optStr(data, 'category', 80) &&
+        optBool(data, 'active');
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'active', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == adminId &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.role in ['admin', 'editor'] &&
+        optBool(data, 'active') &&
+        optStr(data, 'displayName', 120) &&
+        optStr(data, 'createdAt', 64) &&
+        optStr(data, 'updatedAt', 64);
+    }
+
+    function isValidHomepageConfig(data) {
+      return data.keys().hasOnly([
+        'featuredPosts', 'latestPosts', 'trendingPosts', 'importantLinks',
+        'announcementBar', 'quickCategoryGrid', 'mppscUpdates', 'mpesbUpdates',
+        'policeUpdates', 'teacherUpdates', 'examCalendar', 'schemes',
+        'previousPapers', 'syllabus', 'seoContent'
+      ]) &&
+      optBool(data, 'featuredPosts') &&
+      optBool(data, 'latestPosts') &&
+      optBool(data, 'trendingPosts') &&
+      optBool(data, 'importantLinks') &&
+      optBool(data, 'announcementBar') &&
+      optBool(data, 'quickCategoryGrid');
+    }
+
+    function isValidSettingsDoc(data, settingId) {
+      return (
+        settingId == 'media_library' &&
+        data.keys().hasOnly(['items', 'updatedAt']) &&
+        optList(data, 'items', 500) &&
+        optStr(data, 'updatedAt', 64)
+      ) || (
+        settingId != 'media_library' &&
+        data.keys().size() <= 40 &&
+        optStr(data, 'siteName', 120) &&
+        optStr(data, 'siteTagline', 250) &&
+        optStr(data, 'description', 600) &&
+        optStr(data, 'siteDescription', 600) &&
+        optStr(data, 'contactEmail', 150) &&
+        optStr(data, 'contactPhone', 40) &&
+        optStr(data, 'googleAnalyticsId', 64) &&
+        optStr(data, 'adSensePublisherId', 64) &&
+        optStr(data, 'googleAdsenseClientId', 64) &&
+        optStr(data, 'searchConsoleCode', 150) &&
+        optStr(data, 'googleSearchConsoleVerification', 150)
+      );
+    }
+
+    // ==========================================
+    // COLLECTION SECURITY RULES
+    // ==========================================
+
+    // Connection health-check document
     match /test/{testId} {
       allow get: if isValidId(testId);
+      allow create, update, delete: if isAdmin() && isValidId(testId);
     }
 
-    // Posts collection: Public can read published posts. Admin can CRUD all posts.
+    // Posts collection: Public reads ONLY published posts; Admin has full validated CRUD;
+    // Public visitors may ONLY increment viewCount on published posts.
     match /posts/{postId} {
-      allow get: if isValidId(postId) && (
-        resource.data.status == 'published' || isAdmin()
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(postId) && isValidPost(incoming()) && isAdmin();
+      allow update: if isValidId(postId) && (
+        (isAdmin() && isValidPost(incoming())) ||
+        isValidViewCountIncrement()
       );
-      allow list: if resource.data.status == 'published' || isAdmin();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        resource.data.status == 'published' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewCount']) &&
-        request.resource.data.viewCount is number
-      );
+      allow delete: if isValidId(postId) && isAdmin();
     }
 
-    // Categories collection: Public can read. Admin can modify.
+    // Categories collection: Public read, Admin-only validated write
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId);
       allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isValidId(categoryId) && isValidCategory(incoming()) && isAdmin();
+      allow delete: if isValidId(categoryId) && isAdmin();
     }
 
-    // Tags collection: Public can read. Admin can modify.
+    // Tags collection: Public read, Admin-only validated write
     match /tags/{tagId} {
       allow get: if isValidId(tagId);
       allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isValidId(tagId) && isValidTag(incoming()) && isAdmin();
+      allow delete: if isValidId(tagId) && isAdmin();
     }
 
-    // Ads collection: Public can read configurations. Admin can modify.
+    // Advertisements collection: Public read, Admin-only validated write
     match /ads/{adId} {
       allow get: if isValidId(adId);
       allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isValidId(adId) && isValidAdSlot(incoming()) && isAdmin();
+      allow delete: if isValidId(adId) && isAdmin();
     }
 
-    // Important Links collection: Public can read official links. Admin can modify.
+    // Important Links collection: Public read, Admin-only validated write
     match /links/{linkId} {
       allow get: if isValidId(linkId);
       allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isValidId(linkId) && isValidImportantLink(incoming()) && isAdmin();
+      allow delete: if isValidId(linkId) && isAdmin();
     }
 
-    // Settings / SiteSettings collection: Public can read general site settings. Admin can write.
+    // Site settings (general settings public read; media_library admin-only)
     match /settings/{settingId} {
-      allow get: if isValidId(settingId);
-      allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(settingId) && (settingId != 'media_library' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isValidSettingsDoc(incoming(), settingId) && isAdmin();
+      allow delete: if isValidId(settingId) && isAdmin();
     }
 
     match /siteSettings/{settingId} {
       allow get: if isValidId(settingId);
-      allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isValidSettingsDoc(incoming(), settingId) && isAdmin();
+      allow delete: if isValidId(settingId) && isAdmin();
     }
 
-    // Homepage sections collection
+    // Homepage sections visibility config
     match /homepageSections/{sectionId} {
       allow get: if isValidId(sectionId);
-      allow list: if true;
-      allow create, update, delete: if isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(sectionId) && isValidHomepageConfig(incoming()) && isAdmin();
+      allow delete: if isValidId(sectionId) && isAdmin();
     }
 
-    // Admin collection to manage authorized admins
+    // Authorized Admin RBAC directory (strictly isolated PII, never publicly readable or writable)
     match /admins/{adminId} {
-      allow get: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
-      allow list, write: if isAdmin() || (isSignedIn() && request.auth.uid == adminId && isSuperAdmin());
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming(), adminId) && (
+        isAdmin() ||
+        (request.auth.uid == adminId && isSuperAdmin())
+      );
+      allow delete: if isAdmin() && isValidId(adminId) && request.auth.uid != adminId;
     }
   }
 }

@@ -11,6 +11,7 @@ import {
   normalizeCategorySlug,
   doesPostMatchCategory
 } from '../../utils/sitemapGenerator';
+import { trackCategoryClick, trackSiteSearch } from '../../utils/analytics';
 import { 
   Filter, 
   RotateCcw, 
@@ -137,6 +138,16 @@ export const JobsListView: React.FC<Props> = ({
       return true;
     });
   }, [posts, selectedCategory, selectedType, selectedQualification, selectedTag, searchFilter, activeCategoryObj]);
+
+  // Debounced GA4 search tracking for sidebar keyword filter
+  useEffect(() => {
+    const trimmed = searchFilter.trim();
+    if (trimmed.length < 2) return;
+    const timer = window.setTimeout(() => {
+      trackSiteSearch(trimmed, 'jobs_filter', filteredPosts.length, selectedType);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [searchFilter, filteredPosts.length, selectedType]);
 
   // Sort posts
   const sortedPosts = useMemo(() => {
@@ -316,6 +327,7 @@ export const JobsListView: React.FC<Props> = ({
                   href={`/${routePath}`}
                   onClick={(e) => {
                     e.preventDefault();
+                    trackCategoryClick(cat.slug, cat.nameHindi || cat.nameEnglish, 'categories_hub');
                     onNavigate(routePath);
                   }}
                   className="bg-white p-4 rounded-xl border border-slate-200 hover:border-blue-500 hover:shadow-xs transition-all flex flex-col justify-between group"
@@ -390,8 +402,13 @@ export const JobsListView: React.FC<Props> = ({
               <select
                 value={selectedCategory}
                 onChange={(e) => {
-                  setSelectedCategory(e.target.value);
+                  const val = e.target.value;
+                  setSelectedCategory(val);
                   setCurrentPage(1);
+                  if (val !== 'all') {
+                    const matched = canonicalCategories.find(c => c.slug === val);
+                    trackCategoryClick(val, matched?.nameHindi || val, 'sidebar_filter');
+                  }
                 }}
                 className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-blue-600"
               >
@@ -457,6 +474,7 @@ export const JobsListView: React.FC<Props> = ({
                     href={`/category/${cat.slug}`}
                     onClick={(e) => {
                       e.preventDefault();
+                      trackCategoryClick(cat.slug, cat.nameHindi || cat.nameEnglish, 'sidebar_links');
                       onNavigate(`category/${cat.slug}`);
                     }}
                     className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${

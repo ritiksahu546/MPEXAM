@@ -1,8 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore, collection, query, where, getDocs, terminate } from 'firebase/firestore';
-import appletConfig from '../firebase-applet-config.json';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { getSharedFirestore, closeSharedFirestore, firebaseConfig } from '../src/lib/firebaseConfig';
 import { INITIAL_POSTS, INITIAL_CATEGORIES } from '../src/data/initialData';
 import { Post, Category } from '../src/types';
 import {
@@ -84,15 +83,16 @@ function isJobExpired(lastDateStr?: string): boolean {
 }
 
 async function fetchPublishedData(): Promise<{ posts: Post[]; categories: Category[] }> {
-  let db: ReturnType<typeof getFirestore> | null = null;
-  try {
-    const app = getApps().length > 0 ? getApp() : initializeApp({
-      apiKey: appletConfig.apiKey,
-      projectId: appletConfig.projectId,
-      appId: appletConfig.appId
-    });
-    db = getFirestore(app, appletConfig.firestoreDatabaseId);
+  const db = getSharedFirestore({ forceLongPolling: false });
+  if (!db) {
+    console.warn('[Prerender] Firebase is not configured; using fallback posts/categories to preserve prerendered routes.');
+    return {
+      posts: INITIAL_POSTS.filter(p => p.status === 'published'),
+      categories: INITIAL_CATEGORIES
+    };
+  }
 
+  try {
     const postQuery = query(collection(db, 'posts'), where('status', '==', 'published'));
     const postSnap = await getDocs(postQuery);
     const firestorePosts = postSnap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
@@ -107,8 +107,6 @@ async function fetchPublishedData(): Promise<{ posts: Post[]; categories: Catego
     const firestoreCats = catSnap.docs.map(d => ({ ...d.data(), id: d.id } as Category));
     firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    await terminate(db);
-
     const posts = firestorePosts.length > 0
       ? firestorePosts
       : INITIAL_POSTS.filter(p => p.status === 'published');
@@ -117,15 +115,25 @@ async function fetchPublishedData(): Promise<{ posts: Post[]; categories: Catego
       ? firestoreCats
       : INITIAL_CATEGORIES;
 
+    if (firestorePosts.length === 0) {
+      console.warn(`[Prerender] Connected to ${firebaseConfig.projectId} (0 live published posts yet); preserving prerendered pages during migration.`);
+    } else {
+      console.log(`[Prerender] Loaded ${firestorePosts.length} live published posts and ${categories.length} categories from ${firebaseConfig.projectId}.`);
+    }
+
     return { posts, categories };
   } catch (err) {
-    console.error('[Prerender] Firestore fetch failed:', err);
-    if (db) {
-      try {
-        await terminate(db);
-      } catch {}
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const errCode = (err as { code?: string })?.code || '';
+    if (errCode === 'permission-denied' || errMsg.toLowerCase().includes('permission') || errMsg.toLowerCase().includes('insufficient')) {
+      console.warn(`[Prerender] Firestore (${firebaseConfig.projectId}) returned permission-denied (deploy firestore.rules to enable live prerender reads). Preserving existing prerendered routes.`);
+      return {
+        posts: INITIAL_POSTS.filter(p => p.status === 'published'),
+        categories: INITIAL_CATEGORIES
+      };
     }
-    throw new Error(`[Prerender] Firestore query failed during prerendering: ${err instanceof Error ? err.message : String(err)}`);
+    console.error('[Prerender] Firestore fetch failed:', err);
+    throw new Error(`[Prerender] Firestore query failed during prerendering: ${errMsg}`);
   }
 }
 
@@ -626,20 +634,22 @@ export async function runPrerender(): Promise<void> {
     {
       route: 'privacy-policy',
       title: 'गोपनीयता नीति (Privacy Policy) | MP Exam Update',
-      description: 'MP Exam Update पोर्टल की गोपनीयता नीति। जानें कि हम उपयोगकर्ता की निजता, कुकीज़, लॉग फाइल्स और डेटा सुरक्षा का किस प्रकार संरक्षण करते हैं।',
+      description: 'MP Exam Update पोर्टल की गोपनीयता नीति। जानें कि हम Google Analytics 4, कुकी सहमति और डेटा सुरक्षा का किस प्रकार संरक्षण करते हैं।',
       canonicalUrl: `${BASE_URL}/privacy-policy`,
       ogType: 'website',
       prerenderHtml: buildSharedShell(`
         <nav aria-label="Breadcrumb" class="text-xs text-slate-500"><a href="/" class="hover:underline">होम</a> / <span>गोपनीयता नीति (Privacy Policy)</span></nav>
         <article class="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4 text-sm text-slate-700 leading-relaxed">
           <h1 class="text-2xl sm:text-3xl font-black text-slate-900">गोपनीयता नीति (Privacy Policy)</h1>
-          <p>MP Exam Update (mpexamupdates.in) पर हम अपने पाठकों की गोपनीयता का अत्यधिक सम्मान करते हैं। यह नीति स्पष्ट करती है कि जब आप हमारी वेबसाइट पर आते हैं, तो कौन सी जानकारी एकत्र की जा सकती है और उसका उपयोग कैसे किया जाता है।</p>
-          <h2 class="text-base font-bold text-slate-900">1. लॉग फाइल्स और एनालिटिक्स</h2>
-          <p>अन्य मानक वेबसाइटों की तरह हम लॉग फाइलों और कुकीज़ (Google Analytics) का उपयोग उपयोगकर्ता अनुभव को बेहतर बनाने, पृष्ठ लोड गति को मापने तथा आगंतुकों की संख्या का सांख्यिकीय विश्लेषण करने हेतु करते हैं।</p>
-          <h2 class="text-base font-bold text-slate-900">2. कुकीज़ एवं विज्ञापन</h2>
+          <p><strong>MP Exam Update (mpexamupdates.in)</strong> पर हम अपने पाठकों की गोपनीयता का अत्यधिक सम्मान करते हैं। यह नीति स्पष्ट करती है कि जब आप हमारी वेबसाइट पर आते हैं, तो कौन सी गैर-व्यक्तिगत जानकारी एकत्र की जा सकती है और उसका उपयोग कैसे किया जाता है।</p>
+          <h2 class="text-base font-bold text-slate-900">1. Google Analytics 4 (GA4) एवं वेबसाइट एनालिटिक्स</h2>
+          <p>हम अपनी वेबसाइट के प्रदर्शन को समझने, लोकप्रिय सरकारी भर्तियों व परीक्षा श्रेणियों की पहचान करने और उपयोगकर्ता अनुभव सुधारने के लिए <strong>Google Analytics 4 (GA4)</strong> का उपयोग करते हैं। GA4 प्रथम-पक्ष कुकीज़ के माध्यम से केवल अनाम व समेकित आंकड़े (जैसे देखे गए सार्वजनिक पृष्ठ, भर्ती इंटरैक्शन, खोज व डिवाइस प्रकार) एकत्र करता है। हम कभी भी नाम, ईमेल, मोबाइल नंबर, आधार या अन्य संवेदनशील व्यक्तिगत जानकारी (PII) Google Analytics को नहीं भेजते।</p>
+          <h2 class="text-base font-bold text-slate-900">2. कुकी सहमति एवं ऑप्ट-आउट विकल्प (Cookie Consent &amp; Opt-Out)</h2>
+          <p>हम <strong>Google Consent Mode v2</strong> का पालन करते हैं। उपयोगकर्ता किसी भी समय वेबसाइट के कुकी सेटिंग्स विकल्प के माध्यम से एनालिटिक्स ट्रैकिंग को अस्वीकार (Opt-Out) कर सकते हैं या <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">Google Analytics Opt-out Browser Add-on</a> का उपयोग कर सकते हैं।</p>
+          <h2 class="text-base font-bold text-slate-900">3. कुकीज़ एवं विज्ञापन</h2>
           <p>तृतीय-पक्ष विक्रेता, जिसमें Google शामिल है, हमारी वेबसाइट पर आपके पिछले विज़िट के आधार पर प्रासंगिक विज्ञापन प्रदर्शित करने के लिए कुकीज़ का उपयोग कर सकते हैं।</p>
-          <h2 class="text-base font-bold text-slate-900">3. व्यक्तिगत जानकारी की सुरक्षा</h2>
-          <p>हम सामान्य पाठकों से कोई संवेदनशील व्यक्तिगत जानकारी (जैसे आधार संख्या, बैंक विवरण अथवा पासवर्ड) कभी नहीं मांगते।</p>
+          <h2 class="text-base font-bold text-slate-900">4. स्थानीय स्टोरेज एवं व्यक्तिगत जानकारी की सुरक्षा</h2>
+          <p>बुकमार्क की गई भर्तियां और कुकी प्राथमिकताएं केवल आपके ब्राउज़र के Local Storage में रहती हैं। हम सामान्य पाठकों से कोई संवेदनशील व्यक्तिगत जानकारी (जैसे आधार संख्या, बैंक विवरण अथवा पासवर्ड) कभी नहीं मांगते।</p>
         </article>
       `, canonicalCategories)
     },

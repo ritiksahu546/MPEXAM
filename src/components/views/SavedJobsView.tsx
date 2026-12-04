@@ -5,6 +5,7 @@ import { AdSlot } from '../common/AdSlot';
 import { SEOHead } from '../common/SEOHead';
 import { Bookmark, Trash2, ArrowRight, Briefcase, Search, Sparkles } from 'lucide-react';
 import { getSavedJobIds, clearAllSavedJobs, BOOKMARKS_EVENT } from '../../utils/bookmarks';
+import { trackJobBookmark } from '../../utils/analytics';
 
 interface Props {
   posts: Post[];
@@ -44,8 +45,10 @@ export const SavedJobsView: React.FC<Props> = ({
 
   const handleClearAll = () => {
     if (window.confirm('क्या आप सभी सुरक्षित की गई नौकरियों को सूची से हटाना चाहते हैं?')) {
+      const removedCount = savedPosts.length;
       clearAllSavedJobs();
       setSavedIds([]);
+      trackJobBookmark('clear_all', 'saved_jobs_page', undefined, removedCount);
     }
   };
 

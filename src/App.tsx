@@ -53,6 +53,8 @@ import { LoadingSkeleton } from './components/common/LoadingSkeleton';
 import { DataErrorState } from './components/common/DataErrorState';
 import { INITIAL_SITE_SETTINGS } from './data/initialData';
 import { normalizeCategorySlug, doesPostMatchCategory } from './utils/sitemapGenerator';
+import { trackPageView, isExcludedAnalyticsRoute } from './utils/analytics';
+import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 const AdminDashboard = React.lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
@@ -291,14 +293,6 @@ export default function App() {
       link.href = faviconUrl;
     }
 
-    // Helper validators to avoid injecting fake/demo IDs
-    const isValidGoogleAnalyticsId = (id?: string): boolean => {
-      if (!id) return false;
-      const clean = id.trim();
-      if (!clean || clean === 'G-MPEXAM2026' || clean.includes('0000000') || clean.includes('XXXXX')) return false;
-      return /^G-[A-Z0-9]{4,15}$/i.test(clean);
-    };
-
     const isValidAdSenseId = (id?: string): boolean => {
       if (!id) return false;
       const clean = id.trim();
@@ -326,28 +320,8 @@ export default function App() {
       meta.content = gscCode!.trim();
     }
 
-    // 3. Google Analytics (gtag.js) - only if real production GA4 ID configured
-    if (isValidGoogleAnalyticsId(settings.googleAnalyticsId)) {
-      const gaId = settings.googleAnalyticsId!.trim();
-      const scriptId = 'ga-gtag-script';
-      if (!document.getElementById(scriptId)) {
-        const gaScript = document.createElement('script');
-        gaScript.id = scriptId;
-        gaScript.async = true;
-        gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${gaId}`;
-        document.head.appendChild(gaScript);
-
-        const inlineScript = document.createElement('script');
-        inlineScript.id = 'ga-gtag-init';
-        inlineScript.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', '${gaId}');
-        `;
-        document.head.appendChild(inlineScript);
-      }
-    }
+    // Note: Google Analytics 4 (G-P5KNLHEMJS) is installed natively in index.html <head>
+    // with Consent Mode v2 and SPA page_view tracking to prevent duplicate gtag.js script loading.
 
     // 4. Google AdSense auto-ads script - only if real 16-digit publisher ID configured
     const adsenseClient = settings.googleAdsenseClientId || settings.adSensePublisherId;
@@ -366,6 +340,44 @@ export default function App() {
       }
     }
   }, [settings]);
+
+  // Accurate GA4 SPA page_view tracking on public routes (excludes /admin & /reset-password, prevents duplicates)
+  useEffect(() => {
+    const pathname = location.pathname || '/';
+
+    // Explicitly disable & skip analytics on admin and authentication routes
+    if (isExcludedAnalyticsRoute(pathname)) {
+      trackPageView(pathname);
+      return;
+    }
+
+    // Skip transient alias category paths that immediately redirect via routerNavigate(..., { replace: true })
+    const rawPath = pathname.replace(/^\//, '').split('?')[0].replace(/\/+$/, '');
+    if (rawPath.startsWith('category/')) {
+      const slug = rawPath.replace(/^category\//, '');
+      const normalized = normalizeCategorySlug(slug);
+      if (
+        normalized === 'admit-card' ||
+        normalized === 'results' ||
+        normalized === 'answer-key' ||
+        (normalized && normalized !== slug.toLowerCase())
+      ) {
+        return;
+      }
+    }
+
+    // Wait for Firestore data load on dynamic views so SEOHead updates document.title accurately
+    const isStaticRoute = ['about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute);
+    if (isLoading && !isStaticRoute) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      trackPageView(pathname, location.search, document.title);
+    }, 60);
+
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, location.search, currentRoute, isLoading]);
 
   // Standardized path-based navigation handler for all child views
   const navigate = useCallback((route: string) => {
@@ -931,6 +943,12 @@ export default function App() {
         onClose={() => setIsSearchOpen(false)}
         posts={publishedPosts}
         onSelectPost={handleSelectPost}
+      />
+
+      {/* Privacy & Google Consent Mode v2 Cookie Banner (Public Pages Only) */}
+      <CookieConsentBanner
+        currentRoute={currentRoute}
+        onNavigate={navigate}
       />
     </div>
   );

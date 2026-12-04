@@ -1,89 +1,46 @@
-import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { 
-  getAuth, 
+import { FirebaseApp } from 'firebase/app';
+import {
+  getAuth,
   Auth,
-  signInWithEmailAndPassword, 
-  signOut, 
+  signInWithEmailAndPassword,
+  signOut,
   onAuthStateChanged,
-  User 
+  User
 } from 'firebase/auth';
-import { 
-  getFirestore, 
-  initializeFirestore,
+import {
   Firestore,
-  FirestoreSettings,
-  doc, 
+  doc,
   getDoc,
-  getDocFromServer,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  query,
-  where,
-  orderBy,
-  limit,
-  serverTimestamp,
-  increment
+  setDoc
 } from 'firebase/firestore';
-import { 
-  getStorage, 
-  FirebaseStorage, 
-  ref, 
-  uploadBytes, 
+import {
+  getStorage,
+  FirebaseStorage,
+  ref,
+  uploadBytes,
   getDownloadURL,
   deleteObject
 } from 'firebase/storage';
+import {
+  firebaseConfig,
+  isFirebaseConfigured,
+  missingFirebaseEnvVars,
+  getSharedFirebaseApp,
+  getSharedFirestore,
+  FirebaseConfigType
+} from './firebaseConfig';
 
-// Optional fallback to applet configuration if env variables are not explicitly injected
-import appletConfig from '../../firebase-applet-config.json';
-
-export interface FirebaseConfigType {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  storageBucket: string;
-  messagingSenderId: string;
-  appId: string;
-  measurementId?: string;
-  firestoreDatabaseId?: string;
-}
-
-// 1. Prioritize Vite Environment Variables (per requirement 1)
-const envApiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-const envAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
-const envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-const envStorageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET;
-const envMessagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
-const envAppId = import.meta.env.VITE_FIREBASE_APP_ID;
-const envMeasurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID;
-
-// Fallback gracefully to appletConfig if environment variables are not yet populated
-export const firebaseConfig: FirebaseConfigType = {
-  apiKey: envApiKey || appletConfig.apiKey || '',
-  authDomain: envAuthDomain || appletConfig.authDomain || '',
-  projectId: envProjectId || appletConfig.projectId || '',
-  storageBucket: envStorageBucket || appletConfig.storageBucket || '',
-  messagingSenderId: envMessagingSenderId || appletConfig.messagingSenderId || '',
-  appId: envAppId || appletConfig.appId || '',
-  measurementId: envMeasurementId || appletConfig.measurementId || '',
-  firestoreDatabaseId: appletConfig.firestoreDatabaseId || ''
+export type { FirebaseConfigType };
+export {
+  firebaseConfig,
+  isFirebaseConfigured,
+  missingFirebaseEnvVars,
+  getSharedFirebaseApp,
+  getSharedFirestore,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
 };
-
-export const isFirebaseConfigured: boolean = Boolean(
-  firebaseConfig.apiKey && 
-  firebaseConfig.projectId && 
-  firebaseConfig.apiKey.trim().length > 0 &&
-  firebaseConfig.projectId.trim().length > 0
-);
-
-export const missingFirebaseEnvVars: string[] = [];
-if (!firebaseConfig.apiKey) missingFirebaseEnvVars.push('VITE_FIREBASE_API_KEY');
-if (!firebaseConfig.projectId) missingFirebaseEnvVars.push('VITE_FIREBASE_PROJECT_ID');
-if (!firebaseConfig.authDomain) missingFirebaseEnvVars.push('VITE_FIREBASE_AUTH_DOMAIN');
-if (!firebaseConfig.storageBucket) missingFirebaseEnvVars.push('VITE_FIREBASE_STORAGE_BUCKET');
-if (!firebaseConfig.appId) missingFirebaseEnvVars.push('VITE_FIREBASE_APP_ID');
 
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
@@ -92,32 +49,16 @@ let storageInstance: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   try {
-    appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-    authInstance = getAuth(appInstance);
+    appInstance = getSharedFirebaseApp();
+    if (appInstance) {
+      authInstance = getAuth(appInstance);
+      firestoreInstance = getSharedFirestore({ forceLongPolling: typeof window !== 'undefined' });
 
-    // Forces WebChannel long-polling to prevent proxy/iframe connection drops
-    const firestoreSettings: FirestoreSettings = {
-      experimentalForceLongPolling: true,
-    };
-
-    if (firebaseConfig.firestoreDatabaseId) {
       try {
-        firestoreInstance = initializeFirestore(appInstance, firestoreSettings, firebaseConfig.firestoreDatabaseId);
-      } catch {
-        firestoreInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+        storageInstance = getStorage(appInstance);
+      } catch (storageErr) {
+        console.warn('Firebase Storage initialization notice:', storageErr);
       }
-    } else {
-      try {
-        firestoreInstance = initializeFirestore(appInstance, firestoreSettings);
-      } catch {
-        firestoreInstance = getFirestore(appInstance);
-      }
-    }
-
-    try {
-      storageInstance = getStorage(appInstance);
-    } catch (storageErr) {
-      console.warn('Firebase Storage initialization notice:', storageErr);
     }
   } catch (initErr) {
     console.warn('Firebase initialization warning:', initErr);
@@ -241,7 +182,7 @@ export async function uploadMediaFileToStorage(file: File, folder = 'media_libra
 /**
  * Permanently deletes a file from Firebase Storage.
  * Accepts either storage path or full https download URL.
- * Safely skips non-Firebase URLs (sample mock data).
+ * Safely skips non-Firebase URLs.
  */
 export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean> {
   if (!storage) {
@@ -251,7 +192,6 @@ export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean
     return false;
   }
 
-  // If this is an external link (like Unsplash sample data), skip Firebase Storage deletion
   if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
     const isFirebaseStorage = pathOrUrl.includes('firebasestorage.googleapis.com') || pathOrUrl.includes('storage.googleapis.com');
     if (!isFirebaseStorage) {
@@ -264,7 +204,6 @@ export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean
     await deleteObject(fileRef);
     return true;
   } catch (error: any) {
-    // If the object already does not exist in storage, it's considered successfully deleted
     if (error?.code === 'storage/object-not-found') {
       return true;
     }
@@ -274,7 +213,8 @@ export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean
 }
 
 /**
- * Authorized Super Admin Emails (App owner & default portal admin)
+ * Authorized Bootstrap Super Admin Emails (must also have emailVerified === true).
+ * All other admins MUST have an explicit active document in Firestore `admins/{uid}` with `role: 'admin'`.
  */
 export const SUPER_ADMIN_EMAILS = [
   'gig.ritik546@gmail.com',
@@ -282,16 +222,19 @@ export const SUPER_ADMIN_EMAILS = [
 ];
 
 /**
- * Admin authorization check via Firestore 'admins' collection.
- * Also authorizes registered owner/super-admin emails and ensures their
- * admin role document is bootstrapped in the Firestore 'admins' collection.
+ * Strict Admin authorization check:
+ * 1. Verified bootstrap super-admin email (e.g., Google Sign-In with verified email) -> syncs `admins/{uid}` document.
+ * 2. Explicit Firestore `admins/{uid}` record with `role === 'admin'` and `active !== false`.
+ * Never grants admin access to arbitrary authenticated users.
  */
 export async function verifyAdminAuthorization(user: User): Promise<boolean> {
   const userEmail = (user.email || '').toLowerCase().trim();
-  const isSuperAdmin = SUPER_ADMIN_EMAILS.some(e => e.toLowerCase() === userEmail);
+  const isVerifiedSuperAdmin =
+    Boolean(user.emailVerified) &&
+    SUPER_ADMIN_EMAILS.some(e => e.toLowerCase() === userEmail);
 
-  // 1. Designated Super Admins (app owner) ALWAYS have immediate admin authorization
-  if (isSuperAdmin) {
+  // 1. Designated verified Super Admins can bootstrap their `admins/{uid}` record
+  if (isVerifiedSuperAdmin) {
     if (db) {
       try {
         const adminDocRef = doc(db, 'admins', user.uid);
@@ -299,10 +242,10 @@ export async function verifyAdminAuthorization(user: User): Promise<boolean> {
           uid: user.uid,
           email: userEmail,
           role: 'admin',
+          active: true,
           displayName: user.displayName || 'Authorized Admin',
           updatedAt: new Date().toISOString()
         }, { merge: true });
-        console.log(`Verified and synced super admin document for ${userEmail}`);
       } catch (writeErr) {
         console.warn('Notice syncing super admin doc:', writeErr);
       }
@@ -310,7 +253,7 @@ export async function verifyAdminAuthorization(user: User): Promise<boolean> {
     return true;
   }
 
-  // 2. For other users, verify role === 'admin' in Firestore 'admins' collection
+  // 2. For all other accounts (including unverified email/password sign-ins), require explicit `admins/{uid}` document
   if (!db) {
     return false;
   }

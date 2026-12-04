@@ -6,6 +6,7 @@ import { CategoryPill } from '../cards/CategoryPill';
 import { AdSlot } from '../common/AdSlot';
 import { SEOHead } from '../common/SEOHead';
 import { findAdSlot } from '../../utils/adSlots';
+import { trackSiteSearch, trackCategoryClick } from '../../utils/analytics';
 import { 
   Search,
   Sparkles, 
@@ -75,6 +76,7 @@ export const HomeView: React.FC<Props> = ({
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
+      trackSiteSearch(searchQuery.trim(), 'hero_search');
       onNavigate(`jobs?q=${encodeURIComponent(searchQuery.trim())}`);
     } else {
       onNavigate('jobs');
@@ -275,7 +277,10 @@ export const HomeView: React.FC<Props> = ({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => onNavigate(`jobs?q=${encodeURIComponent(keyword)}`)}
+                  onClick={() => {
+                    trackSiteSearch(keyword, 'hero_trending_chip');
+                    onNavigate(`jobs?q=${encodeURIComponent(keyword)}`);
+                  }}
                   className="bg-blue-800/70 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg border border-blue-700/60 transition-colors text-[11px] font-medium cursor-pointer"
                 >
                   {keyword}
@@ -339,7 +344,10 @@ export const HomeView: React.FC<Props> = ({
                 <CategoryPill
                   key={cat.id}
                   category={cat}
-                  onClick={(slug) => onNavigate(`category/${slug}`)}
+                  onClick={(slug) => {
+                    trackCategoryClick(slug, cat.nameHindi || cat.nameEnglish, 'home_quick_grid');
+                    onNavigate(`category/${slug}`);
+                  }}
                 />
               ))}
             </div>
@@ -570,6 +578,7 @@ export const HomeView: React.FC<Props> = ({
               href="/category/sarkari-yojana"
               onClick={(e) => {
                 e.preventDefault();
+                trackCategoryClick('sarkari-yojana', 'सरकारी योजनाएं', 'home_section_link');
                 onNavigate('category/sarkari-yojana');
               }}
               className="text-xs font-bold text-rose-700 hover:text-rose-900 hover:underline flex items-center gap-1 cursor-pointer"
@@ -699,6 +708,7 @@ export const HomeView: React.FC<Props> = ({
                 href="/category/previous-papers"
                 onClick={(e) => {
                   e.preventDefault();
+                  trackCategoryClick('previous-papers', 'पिछले वर्ष के प्रश्न पत्र', 'home_section_link');
                   onNavigate('category/previous-papers');
                 }}
                 className="text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
@@ -762,6 +772,7 @@ export const HomeView: React.FC<Props> = ({
                 href="/category/syllabus"
                 onClick={(e) => {
                   e.preventDefault();
+                  trackCategoryClick('syllabus', 'परीक्षा पाठ्यक्रम', 'home_section_link');
                   onNavigate('category/syllabus');
                 }}
                 className="text-xs font-bold text-teal-700 hover:underline inline-flex items-center gap-1 cursor-pointer"

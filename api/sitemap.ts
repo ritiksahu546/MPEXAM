@@ -1,18 +1,23 @@
-import { getLiveSitemapXml } from '../src/services/sitemapFetcher';
+import { getLiveSitemapResult } from '../src/services/sitemapFetcher';
 import { DEFAULT_BASE_URL } from '../src/utils/sitemapGenerator';
 
 /**
  * Serverless handler for /sitemap.xml (Vercel / Cloud Run compatible).
- * Dynamically queries Firestore for all currently published posts and streams the XML response.
+ * Dynamically queries Firestore (mpexam2-c4af5) for all currently published posts and streams the XML response.
  */
 export default async function handler(_req: any, res: any) {
   try {
-    const xml = await getLiveSitemapXml(DEFAULT_BASE_URL);
+    const result = await getLiveSitemapResult(DEFAULT_BASE_URL);
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    // Cache for 30 minutes on CDN, allow revalidation
-    res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
-    return res.status(200).send(xml);
+    res.setHeader('X-Sitemap-Source', result.source);
+    // Shorter cache when serving migration fallback so live Firestore posts appear immediately after cutover
+    const cacheHeader =
+      result.source === 'firestore-live'
+        ? 'public, s-maxage=1800, stale-while-revalidate=86400'
+        : 'public, s-maxage=300, stale-while-revalidate=3600';
+    res.setHeader('Cache-Control', cacheHeader);
+    return res.status(200).send(result.xml);
   } catch (error) {
     console.error('[API /sitemap.xml] Server error: Firestore failed to generate live sitemap:', error);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');

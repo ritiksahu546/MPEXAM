@@ -14,6 +14,7 @@ import {
 import { SiteSettings, Category } from '../../types';
 import { getSavedJobsCount, BOOKMARKS_EVENT } from '../../utils/bookmarks';
 import { normalizeCategorySlug } from '../../utils/sitemapGenerator';
+import { trackCategoryClick } from '../../utils/analytics';
 
 interface Props {
   currentRoute: string;
@@ -53,7 +54,11 @@ export const Header: React.FC<Props> = ({
     day: 'numeric'
   });
 
-  const handleNav = (route: string) => {
+  const handleNav = (route: string, label?: string) => {
+    if (route.startsWith('category/')) {
+      const slug = route.replace(/^category\//, '');
+      trackCategoryClick(slug, label || slug, 'header_nav');
+    }
     onNavigate(route);
     setMobileMenuOpen(false);
   };
@@ -249,7 +254,7 @@ export const Header: React.FC<Props> = ({
                     href={link.href}
                     onClick={(e) => {
                       e.preventDefault();
-                      handleNav(link.route);
+                      handleNav(link.route, link.label);
                     }}
                     className={`px-3.5 py-2.5 text-sm font-semibold transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                       active
@@ -269,7 +274,7 @@ export const Header: React.FC<Props> = ({
               href="/category/mppsc"
               onClick={(e) => {
                 e.preventDefault();
-                handleNav('category/mppsc');
+                handleNav('category/mppsc', 'MPPSC 2026');
               }}
               className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold px-3 py-1 rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
@@ -317,7 +322,7 @@ export const Header: React.FC<Props> = ({
                   href={link.href}
                   onClick={(e) => {
                     e.preventDefault();
-                    handleNav(link.route);
+                    handleNav(link.route, link.label);
                   }}
                   className="w-full text-left py-2.5 px-2 hover:bg-blue-50 hover:text-blue-700 rounded-lg transition-colors flex items-center justify-between cursor-pointer"
                 >

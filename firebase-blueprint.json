@@ -2,51 +2,57 @@
   "entities": {
     "Post": {
       "title": "Post",
-      "description": "Job alert, admit card, result, or answer key post",
+      "description": "Government job alert, admit card, result, answer key, syllabus, previous paper, or scheme post",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "maxLength": 300 },
         "titleHindi": { "type": "string", "maxLength": 300 },
-        "slug": { "type": "string", "maxLength": 150 },
-        "excerpt": { "type": "string", "maxLength": 1000 },
-        "content": { "type": "string", "maxLength": 50000 },
-        "categoryId": { "type": "string", "maxLength": 64 },
-        "categoryName": { "type": "string", "maxLength": 100 },
-        "postType": { "type": "string", "enum": ["job", "admit_card", "result", "answer_key", "syllabus", "scheme"] },
+        "slug": { "type": "string", "maxLength": 180 },
+        "excerpt": { "type": "string", "maxLength": 1500 },
+        "content": { "type": "string", "maxLength": 100000 },
+        "category": { "type": "string", "maxLength": 100 },
+        "categoryId": { "type": "string", "maxLength": 100 },
+        "categoryName": { "type": "string", "maxLength": 120 },
+        "postType": {
+          "type": "string",
+          "enum": ["job", "admit_card", "result", "answer_key", "syllabus", "scheme", "previous_paper"]
+        },
         "tags": { "type": "array", "items": { "type": "string" } },
-        "featuredImage": { "type": "string", "maxLength": 500 },
-        "notificationPdf": { "type": "string", "maxLength": 500 },
-        "notificationLink": { "type": "string", "maxLength": 500 },
-        "organization": { "type": "string", "maxLength": 120 },
-        "postType": { "type": "string", "enum": ["job", "admit_card", "result", "answer_key", "syllabus", "scheme"] },
-        "vacancy": { "type": "string", "maxLength": 100 },
-        "qualification": { "type": "string", "maxLength": 200 },
-        "salary": { "type": "string", "maxLength": 100 },
-        "ageLimit": { "type": "string", "maxLength": 200 },
-        "ageRelaxation": { "type": "string", "maxLength": 500 },
-        "applicationStartDate": { "type": "string", "maxLength": 50 },
-        "applicationLastDate": { "type": "string", "maxLength": 50 },
-        "examDate": { "type": "string", "maxLength": 50 },
-        "applicationFee": { "type": "string", "maxLength": 500 },
-        "selectionProcess": { "type": "string", "maxLength": 1000 },
-        "examPattern": { "type": "string", "maxLength": 2000 },
-        "syllabus": { "type": "string", "maxLength": 2000 },
-        "documentsRequired": { "type": "string", "maxLength": 1000 },
-        "howToApply": { "type": "string", "maxLength": 2000 },
-        "officialWebsite": { "type": "string", "maxLength": 500 },
-        "applyLink": { "type": "string", "maxLength": 500 },
-        "admitCardLink": { "type": "string", "maxLength": 500 },
-        "resultLink": { "type": "string", "maxLength": 500 },
-        "answerKeyLink": { "type": "string", "maxLength": 500 },
-        "seoTitle": { "type": "string", "maxLength": 200 },
-        "seoDescription": { "type": "string", "maxLength": 300 },
-        "focusKeyword": { "type": "string", "maxLength": 100 },
-        "secondaryKeywords": { "type": "string", "maxLength": 300 },
+        "featuredImage": { "type": "string", "maxLength": 1000 },
+        "notificationPdf": { "type": "string", "maxLength": 1000 },
+        "notificationLink": { "type": "string", "maxLength": 1000 },
+        "organization": { "type": "string", "maxLength": 200 },
+        "vacancy": { "type": "string", "maxLength": 150 },
+        "qualification": { "type": "string", "maxLength": 500 },
+        "salary": { "type": "string", "maxLength": 200 },
+        "employmentType": { "type": "string", "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 150 },
+        "ageLimit": { "type": "string", "maxLength": 300 },
+        "ageRelaxation": { "type": "string", "maxLength": 1000 },
+        "applicationStartDate": { "type": "string", "maxLength": 80 },
+        "applicationLastDate": { "type": "string", "maxLength": 80 },
+        "examDate": { "type": "string", "maxLength": 120 },
+        "applicationFee": { "type": "string", "maxLength": 1000 },
+        "selectionProcess": { "type": "string", "maxLength": 2000 },
+        "examPattern": { "type": "string", "maxLength": 4000 },
+        "syllabus": { "type": "string", "maxLength": 4000 },
+        "documentsRequired": { "type": "string", "maxLength": 2000 },
+        "howToApply": { "type": "string", "maxLength": 4000 },
+        "officialWebsite": { "type": "string", "maxLength": 1000 },
+        "applyLink": { "type": "string", "maxLength": 1000 },
+        "admitCardLink": { "type": "string", "maxLength": 1000 },
+        "resultLink": { "type": "string", "maxLength": 1000 },
+        "answerKeyLink": { "type": "string", "maxLength": 1000 },
+        "seoTitle": { "type": "string", "maxLength": 250 },
+        "seoDescription": { "type": "string", "maxLength": 400 },
+        "focusKeyword": { "type": "string", "maxLength": 150 },
+        "secondaryKeywords": { "type": "string", "maxLength": 400 },
         "canonicalUrl": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["published", "draft", "archived"] },
         "featured": { "type": "boolean" },
         "viewCount": { "type": "number" },
+        "faqs": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "publishedAt": { "type": "string", "format": "date-time" }
@@ -58,13 +64,18 @@
       "description": "Category for classification of exam and job alerts",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 64 },
-        "nameHindi": { "type": "string", "maxLength": 100 },
-        "nameEnglish": { "type": "string", "maxLength": 100 },
-        "slug": { "type": "string", "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 500 },
+        "id": { "type": "string", "maxLength": 100 },
+        "nameHindi": { "type": "string", "maxLength": 120 },
+        "nameEnglish": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "image": { "type": "string", "maxLength": 500 },
+        "seoTitle": { "type": "string", "maxLength": 200 },
+        "seoDescription": { "type": "string", "maxLength": 350 },
         "order": { "type": "number" },
-        "icon": { "type": "string", "maxLength": 50 }
+        "icon": { "type": "string", "maxLength": 60 },
+        "count": { "type": "number" },
+        "active": { "type": "boolean" }
       },
       "required": ["nameHindi", "nameEnglish", "slug"]
     },
@@ -73,30 +84,39 @@
       "description": "Advertisement slot configuration",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 64 },
+        "id": { "type": "string", "maxLength": 100 },
+        "slot": { "type": "string", "maxLength": 64 },
         "slotKey": { "type": "string", "maxLength": 64 },
-        "label": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 120 },
+        "label": { "type": "string", "maxLength": 120 },
         "enabled": { "type": "boolean" },
-        "adCode": { "type": "string", "maxLength": 5000 },
-        "format": { "type": "string", "maxLength": 50 }
+        "isActive": { "type": "boolean" },
+        "provider": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 10000 },
+        "adCode": { "type": "string", "maxLength": 10000 },
+        "format": { "type": "string", "maxLength": 64 },
+        "minHeight": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 64 },
+        "endDate": { "type": "string", "maxLength": 64 }
       },
-      "required": ["slotKey", "enabled"]
+      "required": ["enabled"]
     },
     "SiteSettings": {
       "title": "SiteSettings",
       "description": "Global website settings and SEO tags",
       "type": "object",
       "properties": {
-        "siteName": { "type": "string", "maxLength": 100 },
-        "siteTagline": { "type": "string", "maxLength": 200 },
-        "description": { "type": "string", "maxLength": 500 },
-        "contactEmail": { "type": "string", "maxLength": 100 },
-        "telegramLink": { "type": "string", "maxLength": 300 },
-        "whatsappLink": { "type": "string", "maxLength": 300 },
-        "youtubeLink": { "type": "string", "maxLength": 300 },
-        "googleAnalyticsId": { "type": "string", "maxLength": 50 },
-        "adSensePublisherId": { "type": "string", "maxLength": 50 },
-        "searchConsoleCode": { "type": "string", "maxLength": 100 }
+        "siteName": { "type": "string", "maxLength": 120 },
+        "siteTagline": { "type": "string", "maxLength": 250 },
+        "description": { "type": "string", "maxLength": 600 },
+        "contactEmail": { "type": "string", "maxLength": 150 },
+        "telegramLink": { "type": "string", "maxLength": 500 },
+        "whatsappLink": { "type": "string", "maxLength": 500 },
+        "youtubeLink": { "type": "string", "maxLength": 500 },
+        "facebookLink": { "type": "string", "maxLength": 500 },
+        "googleAnalyticsId": { "type": "string", "maxLength": 64 },
+        "adSensePublisherId": { "type": "string", "maxLength": 64 },
+        "searchConsoleCode": { "type": "string", "maxLength": 150 }
       }
     },
     "ImportantLink": {
@@ -104,12 +124,15 @@
       "description": "Official government and examination links",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 64 },
-        "title": { "type": "string", "maxLength": 100 },
-        "url": { "type": "string", "maxLength": 500 },
-        "description": { "type": "string", "maxLength": 200 },
-        "icon": { "type": "string", "maxLength": 50 },
-        "category": { "type": "string", "maxLength": 50 }
+        "id": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 150 },
+        "titleHindi": { "type": "string", "maxLength": 150 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "buttonLabel": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "icon": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" }
       },
       "required": ["title", "url"]
     },
@@ -118,50 +141,54 @@
       "description": "Tag for search and categorization",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 64 },
-        "name": { "type": "string", "maxLength": 100 },
-        "slug": { "type": "string", "maxLength": 100 },
+        "id": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120 },
         "postCount": { "type": "number" }
       },
       "required": ["name", "slug"]
     },
     "Admin": {
       "title": "Admin",
-      "description": "Admin user profile and permissions",
+      "description": "Authorized administrator profile and role",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
-        "email": { "type": "string", "format": "email" },
+        "email": { "type": "string", "format": "email", "maxLength": 150 },
         "role": { "type": "string", "enum": ["admin", "editor"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "active": { "type": "boolean" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "role"]
     },
-    "HomepageSection": {
-      "title": "HomepageSection",
-      "description": "Configurable section visibility and ordering on homepage",
+    "HomepageSectionsConfig": {
+      "title": "HomepageSectionsConfig",
+      "description": "Configurable homepage section visibility flags",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 64 },
-        "title": { "type": "string", "maxLength": 100 },
-        "enabled": { "type": "boolean" },
-        "order": { "type": "number" }
-      },
-      "required": ["title", "enabled"]
+        "featuredPosts": { "type": "boolean" },
+        "latestPosts": { "type": "boolean" },
+        "trendingPosts": { "type": "boolean" },
+        "importantLinks": { "type": "boolean" },
+        "announcementBar": { "type": "boolean" },
+        "quickCategoryGrid": { "type": "boolean" }
+      }
     }
   },
   "firestore": {
     "/posts/{postId}": {
       "schema": "Post",
-      "description": "Job, admit card, result and answer key posts"
+      "description": "Published, draft, and archived recruitment posts"
     },
     "/categories/{categoryId}": {
       "schema": "Category",
-      "description": "Categories of posts"
+      "description": "Exam and job categories"
     },
     "/tags/{tagId}": {
       "schema": "Tag",
-      "description": "Post tags"
+      "description": "Search and archive tags"
     },
     "/admins/{adminId}": {
       "schema": "Admin",
@@ -169,23 +196,23 @@
     },
     "/ads/{adId}": {
       "schema": "AdSlot",
-      "description": "Ad slot configurations"
+      "description": "Advertisement slot configurations"
     },
     "/links/{linkId}": {
       "schema": "ImportantLink",
-      "description": "Official examination portal links"
+      "description": "Official examination portal directory links"
     },
-    "/siteSettings/{docId}": {
+    "/siteSettings/{settingId}": {
       "schema": "SiteSettings",
-      "description": "Site global configuration settings"
+      "description": "Global site configuration settings"
+    },
+    "/settings/{settingId}": {
+      "schema": "SiteSettings",
+      "description": "Global portal settings and admin media library"
     },
     "/homepageSections/{sectionId}": {
-      "schema": "HomepageSection",
-      "description": "Homepage layout section toggles"
-    },
-    "/settings/general": {
-      "schema": "SiteSettings",
-      "description": "Global portal settings legacy path"
+      "schema": "HomepageSectionsConfig",
+      "description": "Homepage section visibility toggles"
     }
   }
 }

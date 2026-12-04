@@ -34,6 +34,16 @@ import {
 } from 'lucide-react';
 
 import { isJobSaved, toggleJobSaved, BOOKMARKS_EVENT } from '../../utils/bookmarks';
+import {
+  trackJobDetailView,
+  trackApplyOnlineClick,
+  trackNotificationOrPdfClick,
+  trackOfficialNotificationClick,
+  trackPdfDownload,
+  trackJobBookmark,
+  trackCategoryClick,
+  isPdfUrl
+} from '../../utils/analytics';
 
 interface Props {
   post: Post;
@@ -56,29 +66,7 @@ export const JobDetailView: React.FC<Props> = ({
 }) => {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [isBookmarked, setIsBookmarked] = useState<boolean>(() => isJobSaved(post.slug || post.id));
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    setIsBookmarked(isJobSaved(post.slug || post.id));
-
-    const handleUpdate = () => {
-      setIsBookmarked(isJobSaved(post.slug || post.id));
-    };
-
-    window.addEventListener(BOOKMARKS_EVENT, handleUpdate);
-    return () => window.removeEventListener(BOOKMARKS_EVENT, handleUpdate);
-  }, [post.id, post.slug]);
-
-  const toggleBookmark = () => {
-    const newState = toggleJobSaved({ id: post.id, slug: post.slug });
-    setIsBookmarked(newState);
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const getAd = (key: string) => findAdSlot(adSlots, key);
+  const lastViewedPostRef = React.useRef<string>('');
 
   const matchedCategory = categories.find(
     c => c.id === post.categoryId || normalizeCategorySlug(c.slug) === normalizeCategorySlug(post.category || post.categoryId)
@@ -87,6 +75,37 @@ export const JobDetailView: React.FC<Props> = ({
   const categorySlug = normalizeCategorySlug(matchedCategory?.slug || post.category || post.categoryId) || 'sarkari-naukri';
   const categoryDisplayName = matchedCategory?.nameHindi || post.categoryName || 'मध्य प्रदेश भर्ती';
   const isExpired = isJobDateExpired(post.applicationLastDate);
+  const notificationUrl = post.notificationPdf || post.notificationLink;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setIsBookmarked(isJobSaved(post.slug || post.id));
+
+    const viewKey = post.id || post.slug;
+    if (viewKey && lastViewedPostRef.current !== viewKey) {
+      lastViewedPostRef.current = viewKey;
+      trackJobDetailView(post, categorySlug, isExpired);
+    }
+
+    const handleUpdate = () => {
+      setIsBookmarked(isJobSaved(post.slug || post.id));
+    };
+
+    window.addEventListener(BOOKMARKS_EVENT, handleUpdate);
+    return () => window.removeEventListener(BOOKMARKS_EVENT, handleUpdate);
+  }, [post.id, post.slug, categorySlug, isExpired]);
+
+  const toggleBookmark = () => {
+    const newState = toggleJobSaved({ id: post.id, slug: post.slug });
+    setIsBookmarked(newState);
+    trackJobBookmark(newState ? 'add' : 'remove', 'job_detail', post);
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const getAd = (key: string) => findAdSlot(adSlots, key);
 
   const canonicalPathUrl = normalizeCanonicalUrl(
     (post.canonicalUrl && !post.canonicalUrl.includes('#'))
@@ -157,6 +176,7 @@ export const JobDetailView: React.FC<Props> = ({
               href={`/category/${categorySlug}`}
               onClick={(e) => {
                 e.preventDefault();
+                trackCategoryClick(categorySlug, categoryDisplayName, 'job_detail_badge');
                 onNavigate(`category/${categorySlug}`);
               }}
               className="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold px-2.5 py-0.5 rounded-md border border-blue-200 transition-colors"
@@ -215,6 +235,7 @@ export const JobDetailView: React.FC<Props> = ({
             <ShareButtons
               title={post.titleHindi || post.title}
               url={`job/${post.slug}`}
+              postSlug={post.slug}
             />
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -298,24 +319,26 @@ export const JobDetailView: React.FC<Props> = ({
         </div>
 
         {/* Prominent Quick Action CTAs */}
-        {(post.applyLink || post.notificationPdf) && (
+        {(post.applyLink || notificationUrl) && (
           <div className="flex flex-wrap items-center gap-3 p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl">
             {post.applyLink && (
               <a
                 href={post.applyLink}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackApplyOnlineClick(post, 'job_detail_top_cta')}
                 className="flex-1 min-w-[160px] py-3 px-4 bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <span>ऑनलाइन आवेदन करें (Apply Online)</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
             )}
-            {post.notificationPdf && (
+            {notificationUrl && (
               <a
-                href={post.notificationPdf}
+                href={notificationUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackNotificationOrPdfClick(post, notificationUrl, 'job_detail_top_cta')}
                 className="flex-1 min-w-[160px] py-3 px-4 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <Download className="w-4 h-4" />
@@ -496,6 +519,12 @@ export const JobDetailView: React.FC<Props> = ({
             </h3>
             {post.content.includes('<') ? (
               <div 
+                onClick={(e) => {
+                  const anchor = (e.target as HTMLElement)?.closest('a');
+                  if (anchor && anchor.href && isPdfUrl(anchor.href)) {
+                    trackPdfDownload(post, anchor.href, 'content_pdf', 'job_detail_content');
+                  }
+                }}
                 className="text-xs sm:text-sm text-slate-800 leading-relaxed overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:border [&_table]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-2.5 [&_th]:border [&_th]:border-slate-300 [&_td]:p-2.5 [&_td]:border [&_td]:border-slate-300 [&_h2]:text-base [&_h2]:font-bold [&_h2]:my-2 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_a]:text-blue-700 [&_a]:underline"
                 dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content) }}
               />
@@ -545,6 +574,7 @@ export const JobDetailView: React.FC<Props> = ({
                         href={post.applyLink}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => trackApplyOnlineClick(post, 'job_detail_links_table')}
                         className="inline-flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold px-4 py-2 rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <span>यहाँ क्लिक करें (Apply)</span>
@@ -554,16 +584,17 @@ export const JobDetailView: React.FC<Props> = ({
                   </tr>
                 )}
 
-                {post.notificationPdf && (
+                {notificationUrl && (
                   <tr className="hover:bg-slate-50">
                     <td className="py-3 px-4 font-bold text-slate-900">
                       आधिकारिक नोटिफिकेशन डाउनलोड करें (Download Notification PDF)
                     </td>
                     <td className="py-3 px-4 text-right">
                       <a
-                        href={post.notificationPdf}
+                        href={notificationUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => trackNotificationOrPdfClick(post, notificationUrl, 'job_detail_links_table')}
                         className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2 rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -583,6 +614,13 @@ export const JobDetailView: React.FC<Props> = ({
                         href={post.admitCardLink}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => {
+                          if (isPdfUrl(post.admitCardLink)) {
+                            trackPdfDownload(post, post.admitCardLink!, 'admit_card_pdf', 'job_detail_links_table');
+                          } else {
+                            trackOfficialNotificationClick(post, post.admitCardLink!, 'admit_card', 'job_detail_links_table');
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <span>एडमिट कार्ड लिंक</span>
@@ -602,6 +640,13 @@ export const JobDetailView: React.FC<Props> = ({
                         href={post.resultLink}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => {
+                          if (isPdfUrl(post.resultLink)) {
+                            trackPdfDownload(post, post.resultLink!, 'result_pdf', 'job_detail_links_table');
+                          } else {
+                            trackOfficialNotificationClick(post, post.resultLink!, 'result', 'job_detail_links_table');
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2 rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <span>रिजल्ट देखें</span>
@@ -621,6 +666,13 @@ export const JobDetailView: React.FC<Props> = ({
                         href={post.answerKeyLink}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => {
+                          if (isPdfUrl(post.answerKeyLink)) {
+                            trackPdfDownload(post, post.answerKeyLink!, 'answer_key_pdf', 'job_detail_links_table');
+                          } else {
+                            trackOfficialNotificationClick(post, post.answerKeyLink!, 'answer_key', 'job_detail_links_table');
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 bg-purple-700 hover:bg-purple-800 text-white font-bold px-4 py-2 rounded-lg text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <span>उत्तर कुंजी लिंक</span>
@@ -640,6 +692,7 @@ export const JobDetailView: React.FC<Props> = ({
                         href={post.officialWebsite}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => trackOfficialNotificationClick(post, post.officialWebsite!, 'official_website', 'job_detail_links_table')}
                         className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold px-3 py-1.5 rounded-lg text-xs border border-slate-300 transition-colors cursor-pointer"
                       >
                         <span>आधिकारिक वेबसाइट</span>
@@ -771,6 +824,7 @@ export const JobDetailView: React.FC<Props> = ({
               href={`/category/${categorySlug}`}
               onClick={(e) => {
                 e.preventDefault();
+                trackCategoryClick(categorySlug, categoryDisplayName, 'job_detail_explore');
                 onNavigate(`category/${categorySlug}`);
               }}
               className="text-xs font-bold text-blue-700 hover:underline"
@@ -859,6 +913,7 @@ export const JobDetailView: React.FC<Props> = ({
                 href={`/category/${cSlug}`}
                 onClick={(e) => {
                   e.preventDefault();
+                  trackCategoryClick(cSlug, cat.nameHindi || cat.nameEnglish, 'job_detail_explore');
                   onNavigate(`category/${cSlug}`);
                 }}
                 className="px-3 py-1.5 bg-blue-50/70 hover:bg-blue-100 text-blue-800 rounded-lg text-xs font-semibold border border-blue-200 transition-colors"

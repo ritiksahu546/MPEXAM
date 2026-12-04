@@ -85,6 +85,12 @@ export async function testFirebaseConnection(): Promise<boolean> {
     return true;
   } catch (error: any) {
     if (
+      error?.code === 'permission-denied' ||
+      (error instanceof Error && error.message.toLowerCase().includes('missing or insufficient permissions'))
+    ) {
+      return false;
+    }
+    if (
       error?.code === 'unavailable' || 
       (error instanceof Error && (error.message.includes('the client is offline') || error.message.includes('unavailable')))
     ) {

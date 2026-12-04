@@ -343,11 +343,14 @@ export const SettingsManager: React.FC<Props> = ({ settings, onSaveSettings, onS
             </label>
             <input
               type="text"
-              value={formData.googleAnalyticsId || ''}
+              value={formData.googleAnalyticsId || 'G-P5KNLHEMJS'}
               onChange={e => setFormData({ ...formData, googleAnalyticsId: e.target.value })}
-              placeholder="G-XXXXXXXXXX"
+              placeholder="G-P5KNLHEMJS"
               className="w-full px-3 py-2 font-mono border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-600 focus:outline-none"
             />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Active Tag: <span className="font-mono font-semibold text-slate-700">G-P5KNLHEMJS</span> (Stream ID: 15745372600) — installed natively in <code className="bg-slate-100 px-1 rounded">index.html</code> with Consent Mode v2 and Admin exclusion.
+            </p>
           </div>
 
           <div>

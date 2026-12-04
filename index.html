@@ -3,6 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-P5KNLHEMJS"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      window.gtag = gtag;
+
+      (function () {
+        var GA_ID = 'G-P5KNLHEMJS';
+        var path = (window.location.pathname || '/').toLowerCase();
+        var hash = (window.location.hash || '').toLowerCase();
+        var isExcluded =
+          path === '/admin' ||
+          path.indexOf('/admin/') === 0 ||
+          path === '/reset-password' ||
+          path.indexOf('/reset-password/') === 0 ||
+          hash.indexOf('#admin') === 0 ||
+          hash.indexOf('#/admin') === 0 ||
+          hash.indexOf('#reset-password') === 0 ||
+          hash.indexOf('#/reset-password') === 0;
+
+        var consentPref = null;
+        try {
+          consentPref = window.localStorage.getItem('mp_cookie_consent_v1');
+        } catch (e) {}
+
+        var analyticsDeclined = consentPref === 'declined';
+        if (isExcluded || analyticsDeclined) {
+          window['ga-disable-' + GA_ID] = true;
+        }
+
+        gtag('consent', 'default', {
+          analytics_storage: analyticsDeclined ? 'denied' : 'granted',
+          ad_storage: consentPref === 'accepted' ? 'granted' : 'denied',
+          ad_user_data: consentPref === 'accepted' ? 'granted' : 'denied',
+          ad_personalization: consentPref === 'accepted' ? 'granted' : 'denied'
+        });
+
+        gtag('js', new Date());
+
+        if (!isExcluded && !analyticsDeclined) {
+          window.__mpGaConfigured = true;
+          gtag('config', GA_ID, {
+            send_page_view: false,
+            anonymize_ip: true,
+            allow_google_signals: consentPref === 'accepted'
+          });
+        }
+      })();
+    </script>
     <title>MP Exam Update - मध्य प्रदेश सरकारी नौकरी एवं परीक्षा पोर्टल 2026</title>
     <meta name="description" content="MP Exam Update: मध्य प्रदेश सरकारी नौकरी, MPPSC, MPESB (व्यापम), पुलिस कांस्टेबल, शिक्षक भर्ती, एडमिट कार्ड, रिजल्ट और आंसर-की की नवीनतम अपडेट।" />
     <meta name="keywords" content="MP Jobs, MPPSC 2026, MPESB Vyapam, MP Police Constable, MP Teacher Vacancy, MP Admit Card, Sarkari Result MP" />

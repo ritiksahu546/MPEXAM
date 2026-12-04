@@ -17,6 +17,11 @@ import {
   Bookmark
 } from 'lucide-react';
 import { isJobSaved, toggleJobSaved, BOOKMARKS_EVENT } from '../../utils/bookmarks';
+import {
+  trackApplyOnlineClick,
+  trackNotificationOrPdfClick,
+  trackJobBookmark
+} from '../../utils/analytics';
 
 interface Props {
   post: Post;
@@ -71,6 +76,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect }) => {
   const handleToggleBookmark = () => {
     const newState = toggleJobSaved({ id: post.id, slug: post.slug });
     setSaved(newState);
+    trackJobBookmark(newState ? 'add' : 'remove', 'job_card', post);
   };
 
   const getBadgeColor = (type: string) => {
@@ -319,7 +325,10 @@ export const JobCard: React.FC<Props> = ({ post, onSelect }) => {
               href={post.applyLink}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                trackApplyOnlineClick(post, 'job_card');
+              }}
               className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold text-center transition-colors flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
             >
               <span>ऑनलाइन आवेदन</span>
@@ -340,7 +349,10 @@ export const JobCard: React.FC<Props> = ({ post, onSelect }) => {
               href={notificationUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                trackNotificationOrPdfClick(post, notificationUrl, 'job_card');
+              }}
               className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold text-center transition-colors flex items-center justify-center gap-1 cursor-pointer"
             >
               <FileText className="w-3 h-3 text-amber-700 shrink-0" />

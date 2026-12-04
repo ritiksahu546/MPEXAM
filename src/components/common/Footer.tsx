@@ -2,6 +2,7 @@ import React from 'react';
 import { SiteSettings, Category, ImportantLink } from '../../types';
 import { ShieldAlert, Send, MessageCircle, Youtube, Facebook, Mail, ExternalLink, ArrowUp } from 'lucide-react';
 import { normalizeCategorySlug } from '../../utils/sitemapGenerator';
+import { trackCategoryClick, openCookiePreferences } from '../../utils/analytics';
 
 interface Props {
   settings: SiteSettings;
@@ -183,6 +184,7 @@ export const Footer: React.FC<Props> = ({ settings, categories, importantLinks =
                     href={`/category/${cat.slug}`}
                     onClick={(e) => {
                       e.preventDefault();
+                      trackCategoryClick(cat.slug, cat.nameHindi || cat.nameEnglish, 'footer_nav');
                       onNavigate(`category/${cat.slug}`);
                     }}
                     className="hover:text-amber-300 transition-colors flex items-center gap-1.5"
@@ -255,6 +257,15 @@ export const Footer: React.FC<Props> = ({ settings, categories, importantLinks =
               </li>
               <li>
                 <a href="/sitemap" onClick={(e) => { e.preventDefault(); onNavigate('sitemap'); }} className="hover:text-white">साइटमैप (Sitemap)</a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => openCookiePreferences()}
+                  className="hover:text-amber-300 text-left cursor-pointer transition-colors"
+                >
+                  कुकी सेटिंग्स (Cookie Preferences)
+                </button>
               </li>
             </ul>
           </div>

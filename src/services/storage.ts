@@ -16,6 +16,7 @@ import {
   INITIAL_SITE_SETTINGS 
 } from '../data/initialData';
 import { 
+  auth,
   db, 
   isFirebaseConfigured, 
   handleFirestoreError, 
@@ -37,14 +38,14 @@ import {
 } from 'firebase/firestore';
 
 const STORAGE_KEYS = {
-  POSTS: 'mp_exam_posts_v2',
-  CATEGORIES: 'mp_exam_categories_v2',
-  TAGS: 'mp_exam_tags_v2',
-  ADS: 'mp_exam_ads_v2',
-  LINKS: 'mp_exam_links_v2',
-  SETTINGS: 'mp_exam_settings_v2',
-  HOMEPAGE: 'mp_exam_homepage_v2',
-  MEDIA_LIBRARY: 'mp_exam_media_library_v1'
+  POSTS: 'mp_exam_posts_v3',
+  CATEGORIES: 'mp_exam_categories_v3',
+  TAGS: 'mp_exam_tags_v3',
+  ADS: 'mp_exam_ads_v3',
+  LINKS: 'mp_exam_links_v3',
+  SETTINGS: 'mp_exam_settings_v3',
+  HOMEPAGE: 'mp_exam_homepage_v3',
+  MEDIA_LIBRARY: 'mp_exam_media_library_v2'
 };
 
 export const INITIAL_HOMEPAGE_SECTIONS: HomepageSectionsConfig = {
@@ -66,6 +67,26 @@ let memoryPostsCache: { data: Post[]; timestamp: number } | null = null;
 let memoryAdminPostsCache: { data: Post[]; timestamp: number } | null = null;
 let memoryCategoriesCache: { data: Category[]; timestamp: number } | null = null;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes with stale-while-revalidate protection
+
+let permissionWarningLogged = false;
+
+function isFirestorePermissionError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code || '';
+  const msg = error instanceof Error ? error.message : String(error || '');
+  return (
+    code === 'permission-denied' ||
+    msg.toLowerCase().includes('missing or insufficient permissions') ||
+    msg.toLowerCase().includes('permission-denied')
+  );
+}
+
+function logPermissionNoticeOnce() {
+  if (permissionWarningLogged) return;
+  permissionWarningLogged = true;
+  console.warn(
+    '[Firestore] Read access denied on mpexam2-c4af5. Deploy firestore.rules in Firebase Console -> Firestore Database -> Rules to enable live reads.'
+  );
+}
 
 export function invalidateCache() {
   memoryPostsCache = null;
@@ -144,9 +165,12 @@ export async function getPosts(): Promise<Post[]> {
       }
       return firestorePosts;
     } catch (error) {
-      console.error('Firestore published posts fetch error:', error);
-      // Propagate Firestore load failure so App can display DataErrorState instead of silently showing empty arrays
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Firestore published posts fetch error:', error);
+        throw error;
+      }
     }
   }
 
@@ -359,31 +383,35 @@ export async function getCategories(): Promise<Category[]> {
       const snap = await getDocs(collection(db, 'categories'));
       let firestoreCats = snap.docs.map(d => ({ ...d.data(), id: d.id } as Category));
 
-      // If /categories is genuinely empty because the collection has never been initialized,
-      // initialize ONLY the category records from the existing INITIAL_CATEGORIES.
+      // If /categories is genuinely empty because the new project has not been initialized yet,
+      // only attempt Firestore seeding when an authenticated admin session is present; otherwise
+      // serve default category definitions in memory without triggering unauthenticated write errors.
       if (firestoreCats.length === 0) {
-        if (!categoryInitPromise) {
-          categoryInitPromise = (async () => {
-            const initialized: Category[] = [];
-            const existingIds = new Set(firestoreCats.map(c => c.id));
-            for (const cat of INITIAL_CATEGORIES) {
-              if (existingIds.has(cat.id)) continue;
-              const catRef = doc(db, 'categories', cat.id);
-              try {
-                // Use deterministic/stable IDs from INITIAL_CATEGORIES so repeated initialization cannot create duplicates
-                await setDoc(catRef, cat);
-                initialized.push(cat);
-              } catch (writeErr) {
-                console.warn(`Could not persist default category ${cat.id} to Firestore:`, writeErr);
+        if (auth?.currentUser) {
+          if (!categoryInitPromise) {
+            categoryInitPromise = (async () => {
+              const initialized: Category[] = [];
+              const existingIds = new Set(firestoreCats.map(c => c.id));
+              for (const cat of INITIAL_CATEGORIES) {
+                if (existingIds.has(cat.id)) continue;
+                const catRef = doc(db, 'categories', cat.id);
+                try {
+                  await setDoc(catRef, cat);
+                  initialized.push(cat);
+                } catch (writeErr) {
+                  console.warn(`Could not persist default category ${cat.id} to Firestore:`, writeErr);
+                }
               }
-            }
-            return initialized.length > 0 ? initialized : [...INITIAL_CATEGORIES];
-          })();
-        }
+              return initialized.length > 0 ? initialized : [...INITIAL_CATEGORIES];
+            })();
+          }
 
-        const created = await categoryInitPromise;
-        categoryInitPromise = null;
-        firestoreCats = created;
+          const created = await categoryInitPromise;
+          categoryInitPromise = null;
+          firestoreCats = created;
+        } else {
+          firestoreCats = [...INITIAL_CATEGORIES];
+        }
       }
 
       firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -393,9 +421,12 @@ export async function getCategories(): Promise<Category[]> {
       } catch {}
       return firestoreCats;
     } catch (error) {
-      console.error('Categories Firestore read notice:', error);
-      // Firestore configured + read error => THROW the error; do NOT silently fall back to stale local/demo data
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Categories Firestore read notice:', error);
+        throw error;
+      }
     }
   }
 
@@ -460,8 +491,12 @@ export async function getTags(): Promise<Tag[]> {
       } catch {}
       return firestoreTags;
     } catch (error) {
-      console.error('Tags Firestore read error:', error);
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Tags Firestore read error:', error);
+        throw error;
+      }
     }
   }
 
@@ -523,8 +558,12 @@ export async function getAdSlots(): Promise<AdSlotConfig[]> {
       } catch {}
       return firestoreAds;
     } catch (error) {
-      console.error('Ad slots Firestore read error:', error);
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Ad slots Firestore read error:', error);
+        throw error;
+      }
     }
   }
   const stored = localStorage.getItem(STORAGE_KEYS.ADS);
@@ -592,18 +631,22 @@ export async function getImportantLinks(): Promise<ImportantLink[]> {
       } catch {}
       return firestoreLinks;
     } catch (error) {
-      console.error('Important links Firestore read error:', error);
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Important links Firestore read error:', error);
+        throw error;
+      }
     }
   }
   const stored = localStorage.getItem(STORAGE_KEYS.LINKS);
   if (stored) {
     try {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     } catch {}
   }
-  return [];
+  return INITIAL_IMPORTANT_LINKS;
 }
 
 export async function saveImportantLink(link: ImportantLink): Promise<ImportantLink> {
@@ -657,8 +700,12 @@ export async function getHomepageSections(): Promise<HomepageSectionsConfig> {
       const stored = localStorage.getItem(STORAGE_KEYS.HOMEPAGE);
       return stored ? JSON.parse(stored) : INITIAL_HOMEPAGE_SECTIONS;
     } catch (error) {
-      console.error('Homepage sections Firestore read error:', error);
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Homepage sections Firestore read error:', error);
+        throw error;
+      }
     }
   }
 
@@ -701,8 +748,12 @@ export async function getSettings(): Promise<SiteSettings> {
       const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       return stored ? JSON.parse(stored) : INITIAL_SITE_SETTINGS;
     } catch (error) {
-      console.error('Settings Firestore read error:', error);
-      throw error;
+      if (isFirestorePermissionError(error)) {
+        logPermissionNoticeOnce();
+      } else {
+        console.error('Settings Firestore read error:', error);
+        throw error;
+      }
     }
   }
   const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
