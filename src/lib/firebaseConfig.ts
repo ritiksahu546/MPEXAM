@@ -54,9 +54,7 @@ function resolveFirebaseConfig(): FirebaseConfigType {
     storageBucket: pick('VITE_FIREBASE_STORAGE_BUCKET', 'FIREBASE_STORAGE_BUCKET', appletConfig.storageBucket),
     messagingSenderId: pick('VITE_FIREBASE_MESSAGING_SENDER_ID', 'FIREBASE_MESSAGING_SENDER_ID', appletConfig.messagingSenderId),
     appId: pick('VITE_FIREBASE_APP_ID', 'FIREBASE_APP_ID', appletConfig.appId),
-    firestoreDatabaseId: normalizeDatabaseId(
-      pick('VITE_FIREBASE_DATABASE_ID', 'FIREBASE_DATABASE_ID', appletConfig.firestoreDatabaseId)
-    ),
+    firestoreDatabaseId: normalizeDatabaseId(appletConfig.firestoreDatabaseId),
   };
 }
 

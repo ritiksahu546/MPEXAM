@@ -30,7 +30,7 @@ function loadTargetFirebaseConfig(mode: string) {
     storageBucket: pick('VITE_FIREBASE_STORAGE_BUCKET', appletConfig.storageBucket),
     messagingSenderId: pick('VITE_FIREBASE_MESSAGING_SENDER_ID', appletConfig.messagingSenderId),
     appId: pick('VITE_FIREBASE_APP_ID', appletConfig.appId),
-    firestoreDatabaseId: pick('VITE_FIREBASE_DATABASE_ID', appletConfig.firestoreDatabaseId || '(default)'),
+    firestoreDatabaseId: appletConfig.firestoreDatabaseId || '(default)',
   };
 }
 
