@@ -213,10 +213,31 @@ export default function App() {
     return cleanPath || 'home';
   }, [location.pathname]);
 
-  // Normalize legacy category & hash URLs
+  // Normalize legacy category, singular->plural aliases & hash URLs
   useEffect(() => {
-    // Redirect legacy & hub-alias category paths to their canonical routes
     const rawPath = location.pathname.replace(/^\//, '').split('?')[0].replace(/\/+$/, '');
+    const lowerPath = rawPath.toLowerCase();
+
+    // Singular -> plural canonical route redirects
+    const singularToPluralMap: Record<string, string> = {
+      'admit-card': '/admit-cards',
+      'job': '/jobs',
+      'result': '/results',
+      'answer-key': '/answer-keys',
+      'admission': '/admissions',
+      'category': '/categories',
+      'mp-job': '/mp-jobs',
+      'central-job': '/central-jobs',
+      'saved-job': '/saved-jobs',
+      'syllabus': '/category/syllabus'
+    };
+
+    if (singularToPluralMap[lowerPath]) {
+      routerNavigate(`${singularToPluralMap[lowerPath]}${location.search || ''}`, { replace: true });
+      return;
+    }
+
+    // Redirect legacy & hub-alias category paths to their canonical routes
     if (rawPath.startsWith('category/')) {
       const slug = rawPath.replace(/^category\//, '');
       const normalized = normalizeCategorySlug(slug);
@@ -265,7 +286,7 @@ export default function App() {
     handleHashMigration();
     window.addEventListener('hashchange', handleHashMigration);
     return () => window.removeEventListener('hashchange', handleHashMigration);
-  }, [location.pathname, routerNavigate]);
+  }, [location.pathname, location.search, routerNavigate]);
 
   // Sync Firebase Auth Password Reset action code from URL (search params or hash)
   useEffect(() => {
@@ -365,8 +386,15 @@ export default function App() {
       return;
     }
 
-    // Skip transient alias category paths that immediately redirect via routerNavigate(..., { replace: true })
+    // Skip transient alias paths that immediately redirect via routerNavigate(..., { replace: true })
     const rawPath = pathname.replace(/^\//, '').split('?')[0].replace(/\/+$/, '');
+    if (
+      ['admit-card', 'job', 'result', 'answer-key', 'admission', 'category', 'mp-job', 'central-job', 'saved-job', 'syllabus'].includes(
+        rawPath.toLowerCase()
+      )
+    ) {
+      return;
+    }
     if (rawPath.startsWith('category/')) {
       const slug = rawPath.replace(/^category\//, '');
       const normalized = normalizeCategorySlug(slug);
@@ -983,7 +1011,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans antialiased selection:bg-[#1d4ed8] selection:text-white max-w-full overflow-x-clip pb-16 md:pb-0">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans antialiased selection:bg-[#0f2b5b] selection:text-white max-w-full overflow-x-clip pb-24 md:pb-0">
       {/* Top Alert Bar */}
       <AnnouncementBar
         settings={settings}

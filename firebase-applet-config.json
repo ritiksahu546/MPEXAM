@@ -3,10 +3,10 @@
   "appId": "1:1068884961033:web:f78f45d98662b7e99055d8",
   "apiKey": "AIzaSyAYlqtsYD5XQ-6hDudDcCPzwi06_ebp4-A",
   "authDomain": "mpexam2-c4af5.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
+  "firestoreDatabaseId": "ai-studio-mpexamupdate-c809543d-0e47-4e0b-9dcb-d61e111aad1b",
   "storageBucket": "mpexam2-c4af5.firebasestorage.app",
   "messagingSenderId": "1068884961033",
-  "measurementId": "",
-  "oAuthClientId": "",
+  "measurementId": "G-FE9JTF1RKL",
+  "oAuthClientId": "1068884961033-9tmshttdgjnepop65kj7me48gnaiiq9t.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

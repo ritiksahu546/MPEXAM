@@ -65,19 +65,19 @@ export const SavedJobsView: React.FC<Props> = ({
       {/* Page Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#0f2b5b] flex items-center justify-center shrink-0">
-            <Bookmark className="w-5 h-5 fill-[#1d4ed8] text-[#1d4ed8]" aria-hidden="true" />
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-[#0f2b5b] flex items-center justify-center shrink-0">
+            <Bookmark className="w-5 h-5 fill-[#0f2b5b] text-[#0f2b5b]" aria-hidden="true" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">
-                सुरक्षित नौकरियां (Saved Jobs)
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[26px] sm:text-[32px] font-extrabold text-[#0f2b5b] leading-tight">
+                सुरक्षित नौकरियां
               </h1>
-              <span className="text-xs font-bold tabular-nums text-[#0f2b5b] bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                {savedPosts.length}
+              <span className="text-xs font-bold tabular-nums text-white bg-[#0f2b5b] px-2.5 py-0.5 rounded-full">
+                {savedPosts.length} {savedPosts.length === 1 ? 'result' : 'results'}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            <p className="text-sm text-slate-600 mt-0.5">
               आपके द्वारा बुकमार्क की गई सभी सरकारी भर्तियां और परीक्षा अपडेट
             </p>
           </div>
@@ -87,7 +87,7 @@ export const SavedJobsView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setConfirmClear(true)}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#b91c1c] hover:bg-red-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <Trash2 className="w-4 h-4" aria-hidden="true" />
             <span>सभी हटाएं</span>

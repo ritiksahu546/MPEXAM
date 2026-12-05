@@ -79,17 +79,33 @@ export const Header: React.FC<Props> = ({
     setMobileMenuOpen(false);
   };
 
+  // Single unified search trigger: focuses hero search on Home, opens modal on inner pages
+  const handleSearchClick = () => {
+    setMobileMenuOpen(false);
+    setMoreOpen(false);
+    const isHome = currentRoute === 'home' || currentRoute === '';
+    if (isHome) {
+      const heroInput = document.getElementById('hero-portal-search') as HTMLInputElement | null;
+      if (heroInput) {
+        heroInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.setTimeout(() => heroInput.focus(), 180);
+        return;
+      }
+    }
+    onOpenSearch();
+  };
+
   const primaryNavLinks = [
-    { label: 'होम', en: 'Home', route: 'home', href: '/' },
-    { label: 'लेटेस्ट जॉब्स', en: 'Latest Jobs', route: 'jobs', href: '/jobs' },
-    { label: 'एडमिट कार्ड', en: 'Admit Cards', route: 'admit-cards', href: '/admit-cards' },
-    { label: 'रिजल्ट', en: 'Results', route: 'results', href: '/results' },
-    { label: 'उत्तर कुंजी', en: 'Answer Keys', route: 'answer-keys', href: '/answer-keys' },
-    { label: 'सिलेबस', en: 'Syllabus', route: 'category/syllabus', href: '/category/syllabus' },
-    { label: 'एडमिशन', en: 'Admissions', route: 'admissions', href: '/admissions' }
+    { label: 'होम', route: 'home', href: '/' },
+    { label: 'लेटेस्ट जॉब्स', route: 'jobs', href: '/jobs' },
+    { label: 'एडमिट कार्ड', route: 'admit-cards', href: '/admit-cards' },
+    { label: 'रिजल्ट', route: 'results', href: '/results' },
+    { label: 'उत्तर कुंजी', route: 'answer-keys', href: '/answer-keys' }
   ];
 
   const moreNavLinks = [
+    { label: 'सिलेबस (Syllabus)', route: 'category/syllabus', href: '/category/syllabus' },
+    { label: 'एडमिशन (Admissions)', route: 'admissions', href: '/admissions' },
     { label: 'एमपी सरकारी नौकरी (MP Govt Jobs)', route: 'mp-jobs', href: '/mp-jobs' },
     { label: 'केंद्र सरकार नौकरी (Central Govt Jobs)', route: 'central-jobs', href: '/central-jobs' },
     { label: 'परीक्षा कैलेंडर (Exam Calendar)', route: 'exam-calendar', href: '/exam-calendar' },
@@ -112,115 +128,53 @@ export const Header: React.FC<Props> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
-      {/* Main Compact Brand + Search + Saved Bar */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-15 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {/* Mobile / Tablet Hamburger */}
+      {/* Slim Single-Row Sticky Navigation Bar (56-64px tall) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3 lg:gap-6 min-w-0">
+        {/* Zone 1: Brand + Mobile Menu Button */}
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center text-slate-700 hover:text-[#0f2b5b] hover:bg-slate-100 rounded-lg shrink-0 transition-colors cursor-pointer"
+            className="lg:hidden min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center text-[#0f2b5b] hover:bg-slate-100 rounded-lg shrink-0 transition-colors cursor-pointer"
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          {/* Brand Logo */}
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               handleNav('home');
             }}
-            className="flex items-center gap-2.5 min-w-0 select-none group"
+            className="flex items-center gap-2.5 min-w-0 select-none group whitespace-nowrap shrink-0"
             title={settings.siteName || 'MP Exam Updates'}
           >
             {settings.logoUrl || settings.logo ? (
               <img
                 src={settings.logoUrl || settings.logo}
                 alt={settings.siteName || 'MP Exam Updates'}
-                width={140}
-                height={42}
-                className="h-9 sm:h-10 w-auto max-w-[140px] sm:max-w-[180px] object-contain rounded-lg shrink-0"
+                width={132}
+                height={36}
+                className="h-8 sm:h-9 w-auto max-w-[132px] object-contain rounded-md shrink-0"
                 referrerPolicy="no-referrer"
                 decoding="async"
               />
             ) : (
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#0f2b5b] text-white flex items-center justify-center font-extrabold text-sm sm:text-base tracking-tight shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0f2b5b] text-white flex items-center justify-center font-extrabold text-sm tracking-tight shrink-0">
                 {(settings.siteName || 'MP').slice(0, 2).toUpperCase()}
               </div>
             )}
-            <div className="min-w-0">
-              <span className="block text-base sm:text-xl font-extrabold text-[#0f2b5b] tracking-tight leading-tight group-hover:text-[#1d4ed8] transition-colors truncate">
-                {settings.siteName || 'MP Exam Updates'}
-              </span>
-              <span className="hidden sm:block text-xs text-slate-500 font-medium leading-tight truncate">
-                {settings.siteTagline || 'मध्य प्रदेश सरकारी नौकरी एवं परीक्षा पोर्टल'}
-              </span>
-            </div>
-          </a>
-        </div>
-
-        {/* Right Controls: Search + Saved Jobs */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            className="flex items-center justify-between gap-2 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-lg min-h-[40px] px-3 sm:px-3.5 text-xs sm:text-sm text-slate-600 hover:text-slate-900 transition-colors sm:w-56 md:w-72 shrink-0 cursor-pointer whitespace-nowrap"
-            aria-label="Search vacancies and exams"
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Search className="w-4 h-4 text-[#1d4ed8] shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline truncate">भर्ती, एडमिट कार्ड, रिजल्ट खोजें...</span>
-              <span className="sm:hidden font-semibold text-slate-700">खोजें</span>
+            <span className="text-base sm:text-lg font-extrabold text-[#0f2b5b] tracking-tight leading-none group-hover:text-[#163a75] transition-colors truncate">
+              {settings.siteName || 'MP Exam Updates'}
             </span>
-            <kbd className="hidden md:inline-flex items-center gap-0.5 text-[11px] font-medium bg-white text-slate-500 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
-              Ctrl K
-            </kbd>
-          </button>
-
-          <a
-            href="/saved-jobs"
-            onClick={(e) => {
-              e.preventDefault();
-              handleNav('saved-jobs');
-            }}
-            className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors border shrink-0 whitespace-nowrap ${
-              currentRoute === 'saved-jobs'
-                ? 'bg-[#0f2b5b] text-white border-[#0f2b5b]'
-                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
-            }`}
-            aria-label={`Saved jobs (${savedCount})`}
-          >
-            <Bookmark
-              className={`w-4 h-4 shrink-0 ${
-                currentRoute === 'saved-jobs'
-                  ? 'fill-white text-white'
-                  : savedCount > 0
-                    ? 'fill-[#1d4ed8] text-[#1d4ed8]'
-                    : 'text-slate-500'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">सुरक्षित</span>
-            {savedCount > 0 && (
-              <span
-                className={`text-[11px] font-bold tabular-nums px-1.5 py-0.2 rounded ${
-                  currentRoute === 'saved-jobs' ? 'bg-white/20 text-white' : 'bg-blue-100 text-[#1e3a8a]'
-                }`}
-              >
-                {savedCount}
-              </span>
-            )}
           </a>
         </div>
-      </div>
 
-      {/* Desktop Institutional Navy Navigation Strip */}
-      <nav aria-label="Primary Navigation" className="hidden lg:block bg-[#0f2b5b] text-white">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between gap-4">
-          <ul className="flex items-center gap-0.5 list-none p-0 m-0">
+        {/* Zone 2: Single-Line Desktop Navigation Links */}
+        <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-1 min-w-0">
+          <ul className="flex items-center gap-1 list-none p-0 m-0">
             {primaryNavLinks.map((link) => {
               const active = isRouteActive(link.route);
               return (
@@ -232,10 +186,10 @@ export const Header: React.FC<Props> = ({
                       handleNav(link.route, link.label);
                     }}
                     aria-current={active ? 'page' : undefined}
-                    className={`px-3.5 py-2.5 text-sm font-semibold transition-colors inline-flex items-center whitespace-nowrap shrink-0 border-b-2 ${
+                    className={`px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center whitespace-nowrap shrink-0 rounded-md border-b-2 ${
                       active
-                        ? 'bg-[#0a1b3a] text-white border-amber-400'
-                        : 'text-blue-100 border-transparent hover:bg-[#163a75] hover:text-white'
+                        ? 'text-[#0f2b5b] border-[#0f2b5b] bg-slate-50'
+                        : 'text-slate-700 border-transparent hover:text-[#0f2b5b] hover:bg-slate-50'
                     }`}
                   >
                     {link.label}
@@ -252,10 +206,10 @@ export const Header: React.FC<Props> = ({
                   onClick={() => setMoreOpen(prev => !prev)}
                   aria-expanded={moreOpen}
                   aria-haspopup="menu"
-                  className={`px-3.5 py-2.5 text-sm font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
+                  className={`px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border-b-2 cursor-pointer ${
                     moreOpen || isMoreActive
-                      ? 'bg-[#0a1b3a] text-white border-amber-400'
-                      : 'text-blue-100 border-transparent hover:bg-[#163a75] hover:text-white'
+                      ? 'text-[#0f2b5b] border-[#0f2b5b] bg-slate-50'
+                      : 'text-slate-700 border-transparent hover:text-[#0f2b5b] hover:bg-slate-50'
                   }`}
                 >
                   <span>अधिक</span>
@@ -268,7 +222,7 @@ export const Header: React.FC<Props> = ({
                 {moreOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 top-full mt-0.5 w-72 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 py-2 z-50"
+                    className="absolute right-0 top-full mt-1.5 w-72 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 py-2 z-50"
                   >
                     {moreNavLinks.map((item) => (
                       <a
@@ -279,9 +233,9 @@ export const Header: React.FC<Props> = ({
                           e.preventDefault();
                           handleNav(item.route, item.label);
                         }}
-                        className={`flex items-center justify-between px-4 py-2.5 text-sm font-medium transition-colors ${
+                        className={`flex items-center justify-between px-4 py-2.5 text-[13px] font-medium transition-colors ${
                           isRouteActive(item.route)
-                            ? 'bg-blue-50 text-[#1d4ed8] font-semibold'
+                            ? 'bg-slate-100 text-[#0f2b5b] font-bold'
                             : 'text-slate-700 hover:bg-slate-50 hover:text-[#0f2b5b]'
                         }`}
                       >
@@ -291,7 +245,7 @@ export const Header: React.FC<Props> = ({
                     ))}
 
                     <div className="my-1.5 border-t border-slate-100" />
-                    <div className="px-4 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                    <div className="px-4 py-1 text-[11px] font-bold text-slate-500">
                       परीक्षा अभ्यास संसाधन
                     </div>
                     <a
@@ -299,73 +253,91 @@ export const Header: React.FC<Props> = ({
                       href="https://omrwallah.in/"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#1d4ed8]"
+                      className="flex items-center justify-between px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50 hover:text-[#0f2b5b]"
                     >
-                      <span>OMRWallah — OMR Sheet Practice</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                      <span>OMRWallah — OMR Practice</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                     </a>
                     <a
                       role="menuitem"
                       href="https://typingwallah.co.in/"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#1d4ed8]"
+                      className="flex items-center justify-between px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50 hover:text-[#0f2b5b]"
                     >
-                      <span>TypingWallah — Typing Speed Test</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                      <span>TypingWallah — Typing Test</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
                 )}
               </div>
             </li>
           </ul>
+        </nav>
 
-          {/* Right Quick Links (Only real configured channels) */}
-          <div className="flex items-center gap-2 shrink-0">
-            {telegramUrl && (
-              <a
-                href={telegramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-100 hover:text-white px-2.5 py-1.5 rounded-md hover:bg-[#163a75] transition-colors whitespace-nowrap"
-              >
-                <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Telegram</span>
-              </a>
+        {/* Zone 3: Compact Search Icon Button + Saved Jobs Icon */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleSearchClick}
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg bg-[#0f2b5b] hover:bg-[#163a75] text-white transition-colors shrink-0 cursor-pointer"
+            aria-label="खोजें (Search)"
+            title="खोजें (Ctrl+K)"
+          >
+            <Search className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          <a
+            href="/saved-jobs"
+            onClick={(e) => {
+              e.preventDefault();
+              handleNav('saved-jobs');
+            }}
+            className={`relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors shrink-0 ${
+              currentRoute === 'saved-jobs'
+                ? 'bg-[#0f2b5b] text-white border-[#0f2b5b]'
+                : 'bg-white hover:bg-slate-100 text-[#0f2b5b] border-slate-200'
+            }`}
+            aria-label={`सुरक्षित नौकरियां (${savedCount})`}
+            title="सुरक्षित नौकरियां (Saved Jobs)"
+          >
+            <Bookmark
+              className={`w-4 h-4 shrink-0 ${
+                currentRoute === 'saved-jobs'
+                  ? 'fill-white text-white'
+                  : savedCount > 0
+                    ? 'fill-[#0f2b5b] text-[#0f2b5b]'
+                    : 'text-[#0f2b5b]'
+              }`}
+              aria-hidden="true"
+            />
+            {savedCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#15803d] text-white text-[10px] font-bold tabular-nums flex items-center justify-center border border-white">
+                {savedCount}
+              </span>
             )}
-            {whatsappUrl && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200 hover:text-white px-2.5 py-1.5 rounded-md hover:bg-[#163a75] transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>WhatsApp</span>
-              </a>
-            )}
-          </div>
+          </a>
         </div>
-      </nav>
+      </div>
 
       {/* Responsive Mobile & Tablet Navigation Drawer */}
       {mobileMenuOpen && (
         <>
           <div
-            className="fixed inset-0 top-15 sm:top-16 bg-slate-950/50 z-30 lg:hidden"
+            className="fixed inset-0 top-14 sm:top-16 bg-slate-950/50 z-30 lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
           <div
             role="dialog"
             aria-label="Navigation Menu"
-            className="relative z-40 lg:hidden bg-white border-b border-slate-200 shadow-xl max-h-[calc(100vh-4rem)] overflow-y-auto"
+            className="relative z-40 lg:hidden bg-white border-b border-slate-200 shadow-xl max-h-[calc(100vh-4rem)] overflow-y-auto pb-20"
           >
             <div className="p-4 space-y-4">
               {/* Primary Sections */}
               <div>
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 mb-1.5">
-                  मुख्य विभाग (Main Sections)
+                <div className="text-[12px] font-bold text-slate-600 px-2 mb-1.5">
+                  मुख्य विभाग
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                   {primaryNavLinks.map((link) => {
@@ -380,12 +352,12 @@ export const Header: React.FC<Props> = ({
                         }}
                         className={`min-h-[44px] px-3 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-between transition-colors ${
                           active
-                            ? 'bg-blue-50 text-[#1d4ed8]'
-                            : 'text-slate-800 hover:bg-slate-50'
+                            ? 'bg-[#0f2b5b] text-white'
+                            : 'text-slate-800 hover:bg-slate-100'
                         }`}
                       >
                         <span>{link.label}</span>
-                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                        <ChevronRight className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} aria-hidden="true" />
                       </a>
                     );
                   })}
@@ -394,7 +366,7 @@ export const Header: React.FC<Props> = ({
 
               {/* Additional Portals */}
               <div className="pt-3 border-t border-slate-100">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 mb-1.5">
+                <div className="text-[12px] font-bold text-slate-600 px-2 mb-1.5">
                   अन्य श्रेणियां एवं कैलेंडर
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -406,7 +378,7 @@ export const Header: React.FC<Props> = ({
                         e.preventDefault();
                         handleNav(link.route, link.label);
                       }}
-                      className="min-h-[44px] px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
+                      className="min-h-[44px] px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-100 flex items-center justify-between transition-colors"
                     >
                       <span>{link.label}</span>
                       <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
@@ -417,7 +389,7 @@ export const Header: React.FC<Props> = ({
 
               {/* Exam Prep Resources */}
               <div className="pt-3 border-t border-slate-100">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 mb-1.5">
+                <div className="text-[12px] font-bold text-slate-600 px-2 mb-1.5">
                   परीक्षा अभ्यास संसाधन
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -425,19 +397,19 @@ export const Header: React.FC<Props> = ({
                     href="https://omrwallah.in/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-blue-300 bg-slate-50 text-xs font-semibold text-slate-800 flex items-center justify-between"
+                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-[#0f2b5b] bg-slate-50 text-[13px] font-semibold text-slate-800 flex items-center justify-between"
                   >
                     <span>OMRWallah — OMR Practice</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
                   </a>
                   <a
                     href="https://typingwallah.co.in/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-blue-300 bg-slate-50 text-xs font-semibold text-slate-800 flex items-center justify-between"
+                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-[#0f2b5b] bg-slate-50 text-[13px] font-semibold text-slate-800 flex items-center justify-between"
                   >
                     <span>TypingWallah — Typing Test</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
                   </a>
                 </div>
               </div>
@@ -450,7 +422,7 @@ export const Header: React.FC<Props> = ({
                       href={telegramUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] flex items-center justify-center gap-1.5 bg-[#0f2b5b] hover:bg-[#163a75] text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
+                      className="min-h-[44px] flex items-center justify-center gap-1.5 bg-[#0f2b5b] hover:bg-[#163a75] text-white px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors"
                     >
                       <Send className="w-4 h-4" aria-hidden="true" />
                       <span>Telegram</span>
@@ -461,7 +433,7 @@ export const Header: React.FC<Props> = ({
                       href={whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
+                      className="min-h-[44px] flex items-center justify-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors"
                     >
                       <MessageCircle className="w-4 h-4" aria-hidden="true" />
                       <span>WhatsApp</span>

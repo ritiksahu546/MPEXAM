@@ -30,30 +30,31 @@ export const AnnouncementBar: React.FC<Props> = ({ settings, onNavigate }) => {
   return (
     <aside
       aria-label="Important announcement"
-      className="announcement-bar bg-[#0a1b3a] text-slate-100 border-b border-slate-800 text-xs sm:text-[13px] py-2 px-3 sm:px-4"
+      className="announcement-bar bg-[#0a1b3a] text-slate-100 border-b border-slate-800 text-[13px] py-2 px-3 sm:px-4"
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 min-w-0">
-        <div className="flex items-center gap-1.5 font-semibold text-amber-300 shrink-0 whitespace-nowrap">
-          <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>सूचना</span>
+      <div className="max-w-7xl mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+          <span className="inline-flex items-center gap-1 bg-amber-600 text-white text-[11px] font-bold px-2 py-0.5 rounded shrink-0 mt-0.5 sm:mt-0 whitespace-nowrap">
+            <Megaphone className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>सूचना</span>
+          </span>
+          <p className="text-slate-100 font-medium leading-snug break-words">
+            {text}
+          </p>
         </div>
 
-        <div className="flex-1 min-w-0 truncate">
-          {link ? (
-            <a
-              href={link}
-              onClick={handleClick}
-              target={isExternal ? '_blank' : undefined}
-              rel={isExternal ? 'noopener noreferrer' : undefined}
-              className="hover:text-amber-200 hover:underline inline-flex items-center gap-1 font-medium max-w-full truncate transition-colors"
-            >
-              <span className="truncate">{text}</span>
-              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-            </a>
-          ) : (
-            <span className="font-medium truncate block">{text}</span>
-          )}
-        </div>
+        {link && (
+          <a
+            href={link}
+            onClick={handleClick}
+            target={isExternal ? '_blank' : undefined}
+            rel={isExternal ? 'noopener noreferrer' : undefined}
+            className="inline-flex items-center gap-1 text-white bg-[#15803d] hover:bg-[#166534] font-semibold text-xs px-3 py-1 rounded-md shrink-0 whitespace-nowrap transition-colors"
+          >
+            <span>देखें</span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        )}
       </div>
     </aside>
   );

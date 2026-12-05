@@ -8,6 +8,8 @@
   --color-royal-700: #1d4ed8;
   --color-royal-600: #2563eb;
   --color-royal-50: #eff6ff;
+  --color-cta-green: #15803d;
+  --color-cta-green-hover: #166534;
 }
 
 @layer base {
@@ -22,16 +24,21 @@
     max-width: 100%;
     overflow-x: clip;
     font-family: 'Mukta', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 16px;
     color: #0f172a;
     background-color: #f8fafc;
-    line-height: 1.55;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
     letter-spacing: -0.01em;
-    color: #0f172a;
+    color: #0f2b5b;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
   }
 
   button, a, select, input, textarea {
@@ -49,12 +56,12 @@
   padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 
-/* Sticky header anchor offset */
+/* Slim sticky header anchor offset (~60px header + breathing room) */
 .anchor-offset {
-  scroll-margin-top: 6rem;
+  scroll-margin-top: 5rem;
 }
 
-/* Clean hidden scrollbar utility for horizontal nav chips */
+/* Clean hidden scrollbar utility */
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -63,16 +70,41 @@
   display: none;
 }
 
-/* Responsive table wrapper */
+/* Responsive table wrapper with sticky first column on narrow viewports */
 .table-responsive {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
+@media (max-width: 767px) {
+  .table-sticky-first th:first-child,
+  .table-sticky-first td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: #ffffff;
+    box-shadow: 1px 0 0 0 #e2e8f0;
+  }
+
+  .table-sticky-first thead th:first-child {
+    background-color: #f8fafc;
+  }
+}
+
+/* Optimal reading measure (~70ch) for article body text while keeping tables full-width */
+.article-prose p,
+.article-prose li,
+.article-prose h2,
+.article-prose h3,
+.article-prose h4,
+.article-prose blockquote {
+  max-width: 70ch;
+}
+
 /* High-contrast accessible focus ring (WCAG 2.2 AA) */
 :focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid #0f2b5b;
   outline-offset: 2px;
   border-radius: 0.25rem;
 }

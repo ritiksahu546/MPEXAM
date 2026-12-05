@@ -3,16 +3,11 @@ import { Post } from '../../types';
 import {
   Calendar,
   Building2,
-  GraduationCap,
-  Users,
-  ArrowRight,
-  Clock,
-  ExternalLink,
-  FileText,
   Bookmark,
   CheckCircle2,
   AlertCircle,
   XCircle,
+  Clock,
   CalendarClock
 } from 'lucide-react';
 import { isJobSaved, toggleJobSaved, BOOKMARKS_EVENT } from '../../utils/bookmarks';
@@ -21,11 +16,7 @@ import {
   getPostTypeMeta,
   isValidExternalUrl
 } from '../../utils/deadlineStatus';
-import {
-  trackApplyOnlineClick,
-  trackNotificationOrPdfClick,
-  trackJobBookmark
-} from '../../utils/analytics';
+import { trackJobBookmark } from '../../utils/analytics';
 
 interface Props {
   post: Post;
@@ -53,72 +44,122 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
 
   const typeMeta = getPostTypeMeta(post.postType);
   const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
-
   const primaryTitle = (post.titleHindi || post.title || '').trim();
-  const secondaryTitle =
-    post.titleHindi &&
-    post.title &&
-    post.titleHindi.trim().toLowerCase() !== post.title.trim().toLowerCase()
-      ? post.title.trim()
-      : '';
+  const validFeaturedImage =
+    !compact && isValidExternalUrl(post.featuredImage) && !imageError ? post.featuredImage : undefined;
 
-  const showDeadlineStatus = post.postType === 'job' || post.postType === 'admission' || Boolean(post.applicationLastDate);
+  // Single concise one-line metadata string
+  const metaParts: string[] = [typeMeta.labelHindi];
+  if (post.vacancy) metaParts.push(`पद: ${post.vacancy}`);
+  if (post.qualification) metaParts.push(post.qualification);
+  const oneLineMeta = metaParts.join(' · ');
 
-  const statusVisual = (() => {
+  // Context-aware prominent footer date (never overload Last Date for Admit Cards)
+  const footerDate = (() => {
+    if (post.postType === 'admit_card') {
+      if (post.examDate) return { label: 'परीक्षा तिथि', value: post.examDate };
+      if (post.publishedAt || post.createdAt) {
+        const d = new Date(post.publishedAt || post.createdAt);
+        if (!isNaN(d.getTime())) {
+          return {
+            label: 'जारी तिथि',
+            value: d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          };
+        }
+      }
+      return { label: 'अपडेट', value: 'प्रवेश पत्र जारी' };
+    }
+
+    if (post.postType === 'result' || post.postType === 'answer_key') {
+      if (post.examDate) return { label: 'परीक्षा तिथि', value: post.examDate };
+      if (post.publishedAt || post.createdAt) {
+        const d = new Date(post.publishedAt || post.createdAt);
+        if (!isNaN(d.getTime())) {
+          return {
+            label: 'अपडेट तिथि',
+            value: d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          };
+        }
+      }
+      return { label: 'स्थिति', value: typeMeta.labelHindi };
+    }
+
+    if (post.applicationLastDate) {
+      return { label: 'अंतिम तिथि', value: post.applicationLastDate };
+    }
+    if (post.examDate) {
+      return { label: 'परीक्षा तिथि', value: post.examDate };
+    }
+    return { label: 'स्थिति', value: 'तिथि घोषित नहीं' };
+  })();
+
+  // Solid high-contrast status badge (unified badge system)
+  const statusBadge = (() => {
+    if (post.postType === 'admit_card') {
+      return {
+        cls: 'bg-[#0f2b5b] text-white',
+        icon: <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />,
+        label: 'एडमिट कार्ड'
+      };
+    }
+    if (post.postType === 'result') {
+      return {
+        cls: 'bg-[#15803d] text-white',
+        icon: <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />,
+        label: 'परिणाम जारी'
+      };
+    }
+    if (post.postType === 'answer_key') {
+      return {
+        cls: 'bg-[#0f2b5b] text-white',
+        icon: <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />,
+        label: 'उत्तर कुंजी'
+      };
+    }
+
     switch (deadline.status) {
       case 'last_day':
         return {
-          textClass: 'text-red-700 font-bold',
-          bgClass: 'bg-red-50',
-          icon: <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />,
+          cls: 'bg-[#b91c1c] text-white',
+          icon: <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />,
           label: 'आज अंतिम दिन'
         };
       case 'closing_soon':
         return {
-          textClass: deadline.isUrgent ? 'text-red-700 font-bold' : 'text-amber-800 font-semibold',
-          bgClass: deadline.isUrgent ? 'bg-red-50' : 'bg-amber-50',
-          icon: <Clock className={`w-3.5 h-3.5 shrink-0 ${deadline.isUrgent ? 'text-red-600' : 'text-amber-700'}`} aria-hidden="true" />,
+          cls: deadline.isUrgent ? 'bg-[#b91c1c] text-white' : 'bg-[#b45309] text-white',
+          icon: <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />,
           label: deadline.shortLabel
         };
       case 'upcoming':
         return {
-          textClass: 'text-[#1d4ed8] font-semibold',
-          bgClass: 'bg-blue-50',
-          icon: <CalendarClock className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" aria-hidden="true" />,
-          label: deadline.shortLabel
+          cls: 'bg-[#0f2b5b] text-white',
+          icon: <CalendarClock className="w-3 h-3 shrink-0" aria-hidden="true" />,
+          label: 'आगामी'
         };
       case 'closed':
         return {
-          textClass: 'text-slate-600 font-semibold',
-          bgClass: 'bg-slate-100',
-          icon: <XCircle className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />,
+          cls: 'bg-slate-600 text-white',
+          icon: <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />,
           label: 'आवेदन बंद'
         };
       case 'active':
         return {
-          textClass: 'text-emerald-800 font-semibold',
-          bgClass: 'bg-emerald-50',
-          icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />,
+          cls: 'bg-[#15803d] text-white',
+          icon: <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />,
           label: 'सक्रिय'
         };
       default:
         return {
-          textClass: 'text-slate-600 font-medium',
-          bgClass: 'bg-slate-100',
-          icon: <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />,
-          label: 'तिथि घोषित नहीं'
+          cls: 'bg-slate-700 text-white',
+          icon: <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />,
+          label: typeMeta.labelHindi
         };
     }
   })();
 
-  const validApplyLink = isValidExternalUrl(post.applyLink) && !deadline.isClosed ? post.applyLink : undefined;
-  const rawNotificationUrl = post.notificationPdf || post.notificationLink;
-  const validNotificationUrl = isValidExternalUrl(rawNotificationUrl) ? rawNotificationUrl : undefined;
-  const validFeaturedImage = !compact && isValidExternalUrl(post.featuredImage) && !imageError ? post.featuredImage : undefined;
-
   return (
-    <article className="group bg-white border border-slate-200 hover:border-[#1d4ed8]/60 rounded-xl shadow-2xs hover:shadow-sm transition-all duration-150 flex flex-col justify-between overflow-hidden">
-      {/* Optional Featured Image with clean aspect ratio */}
+    <article className="group h-full bg-white border border-slate-200 hover:border-[#0f2b5b] rounded-xl shadow-2xs hover:shadow-sm transition-all duration-150 flex flex-col overflow-hidden">
+      {/* Optional Featured Image */}
       {validFeaturedImage && (
         <a
           href={`/job/${post.slug}`}
@@ -126,7 +167,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
             e.preventDefault();
             onSelect(post.slug);
           }}
-          className="block aspect-[16/9] w-full bg-slate-100 overflow-hidden border-b border-slate-100"
+          className="block aspect-[16/9] w-full bg-slate-100 overflow-hidden border-b border-slate-100 shrink-0"
         >
           <img
             src={validFeaturedImage}
@@ -140,178 +181,83 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
         </a>
       )}
 
-      <div className="p-4 flex-1 flex flex-col">
-        {/* Top Row: Clean Post Type + Semantic Status + Bookmark (Zero Pill Clutter) */}
-        <div className="flex items-start justify-between gap-2 mb-2">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-            <span className={`text-[11px] font-bold uppercase tracking-wider ${typeMeta.accentTextClass}`}>
-              {typeMeta.labelHindi}
-            </span>
-            {showDeadlineStatus && (
-              <>
-                <span className="text-slate-300" aria-hidden="true">•</span>
-                <span
-                  className={`inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded ${statusVisual.bgClass} ${statusVisual.textClass}`}
-                >
-                  {statusVisual.icon}
-                  <span>{statusVisual.label}</span>
-                </span>
-              </>
-            )}
-          </div>
+      {/* Fixed-Structure Body */}
+      <div className="p-4 flex-1 flex flex-col gap-2 min-w-0">
+        {/* 1. Title (max 2 lines with ellipsis) + Bookmark */}
+        <div className="flex items-start justify-between gap-2 min-w-0">
+          <a
+            href={`/job/${post.slug}`}
+            onClick={(e) => {
+              e.preventDefault();
+              onSelect(post.slug);
+            }}
+            className="block flex-1 min-w-0"
+          >
+            <h3 className="text-base font-bold text-[#0f2b5b] group-hover:text-[#1d4ed8] leading-snug line-clamp-2 min-h-[2.75rem]">
+              {primaryTitle}
+            </h3>
+          </a>
 
           <button
             type="button"
             onClick={handleToggleBookmark}
             aria-label={saved ? 'बुकमार्क हटाएं' : 'बुकमार्क करें'}
             aria-pressed={saved}
-            className={`min-w-[36px] min-h-[36px] -mt-1 -mr-1 flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ${
+            className={`min-w-[44px] min-h-[44px] -mt-2 -mr-2 flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ${
               saved
-                ? 'text-[#1d4ed8] bg-blue-50'
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                ? 'text-[#0f2b5b] bg-slate-100'
+                : 'text-slate-500 hover:text-[#0f2b5b] hover:bg-slate-100'
             }`}
             title={saved ? 'सुरक्षित (Saved)' : 'बाद के लिए सुरक्षित करें'}
           >
-            <Bookmark className={`w-4 h-4 ${saved ? 'fill-[#1d4ed8]' : ''}`} aria-hidden="true" />
+            <Bookmark className={`w-4 h-4 ${saved ? 'fill-[#0f2b5b]' : ''}`} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Organization */}
-        {post.organization && (
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1.5 min-w-0">
-            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-            <span className="truncate">{post.organization}</span>
-          </div>
-        )}
-
-        {/* Primary Title */}
-        <a
-          href={`/job/${post.slug}`}
-          onClick={(e) => {
-            e.preventDefault();
-            onSelect(post.slug);
-          }}
-          className="block group-hover:text-[#1d4ed8] transition-colors mb-2"
-        >
-          <h3 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-[#1d4ed8] leading-snug line-clamp-2">
-            {primaryTitle}
-          </h3>
-          {secondaryTitle && (
-            <p className="text-xs text-slate-500 line-clamp-1 mt-0.5 font-normal">
-              {secondaryTitle}
-            </p>
-          )}
-        </a>
-
-        {/* Concise Metadata Grid (Only renders real populated fields) */}
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs pt-2.5 mt-auto border-t border-slate-100">
-          {post.vacancy && (
-            <div className="min-w-0">
-              <dt className="text-[11px] text-slate-500 flex items-center gap-1">
-                <Users className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>कुल पद</span>
-              </dt>
-              <dd className="font-bold text-slate-900 tabular-nums truncate mt-0.5">
-                {post.vacancy}
-              </dd>
-            </div>
-          )}
-
-          {post.applicationLastDate && (
-            <div className="min-w-0">
-              <dt className="text-[11px] text-slate-500 flex items-center gap-1">
-                <Calendar className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>अंतिम तिथि</span>
-              </dt>
-              <dd
-                className={`font-bold tabular-nums truncate mt-0.5 ${
-                  deadline.isClosed
-                    ? 'text-slate-500 line-through'
-                    : deadline.isUrgent
-                      ? 'text-red-700'
-                      : 'text-slate-900'
-                }`}
-              >
-                {post.applicationLastDate}
-              </dd>
-            </div>
-          )}
-
-          {post.qualification && (
-            <div className="col-span-2 min-w-0">
-              <dt className="text-[11px] text-slate-500 flex items-center gap-1">
-                <GraduationCap className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>योग्यता</span>
-              </dt>
-              <dd className="font-medium text-slate-800 truncate mt-0.5" title={post.qualification}>
-                {post.qualification}
-              </dd>
-            </div>
-          )}
-
-          {post.examDate && !post.qualification && (
-            <div className="col-span-2 min-w-0">
-              <dt className="text-[11px] text-slate-500 flex items-center gap-1">
-                <Calendar className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>परीक्षा तिथि</span>
-              </dt>
-              <dd className="font-semibold text-[#0f2b5b] tabular-nums truncate mt-0.5">
-                {post.examDate}
-              </dd>
-            </div>
-          )}
-        </dl>
-      </div>
-
-      {/* Card Footer Actions */}
-      <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
-        <a
-          href={`/job/${post.slug}`}
-          onClick={(e) => {
-            e.preventDefault();
-            onSelect(post.slug);
-          }}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold text-[#0f2b5b] hover:text-[#1d4ed8] transition-colors py-1"
-        >
-          <span>{typeMeta.ctaLabel}</span>
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
-        </a>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {validNotificationUrl && (
-            <a
-              href={validNotificationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                trackNotificationOrPdfClick(post, validNotificationUrl, 'job_card');
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap"
-              title="अधिसूचना PDF"
-            >
-              <FileText className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-              <span>PDF</span>
-            </a>
-          )}
-
-          {validApplyLink && post.postType === 'job' && (
-            <a
-              href={validApplyLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                trackApplyOnlineClick(post, 'job_card');
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white text-xs font-semibold transition-colors whitespace-nowrap"
-            >
-              <span>आवेदन</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-          )}
+        {/* 2. Organization (single line) */}
+        <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700 min-w-0">
+          <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+          <span className="truncate">{post.organization || post.categoryName || 'आधिकारिक विभाग'}</span>
         </div>
+
+        {/* 3. One-Line Meta */}
+        <p className="text-[13px] text-slate-600 truncate" title={oneLineMeta}>
+          {oneLineMeta}
+        </p>
       </div>
+
+      {/* 4. Pinned Bottom Footer: Prominent Bold Date + Solid Status Badge */}
+      <a
+        href={`/job/${post.slug}`}
+        onClick={(e) => {
+          e.preventDefault();
+          onSelect(post.slug);
+        }}
+        className="mt-auto px-4 py-3 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-2 min-h-[52px] group-hover:bg-slate-100/70 transition-colors"
+      >
+        <div className="min-w-0">
+          <span className="block text-[11px] font-semibold text-slate-600 leading-none">
+            {footerDate.label}
+          </span>
+          <span
+            className={`mt-1 inline-flex items-center gap-1 text-sm font-extrabold tabular-nums truncate max-w-full ${
+              deadline.isClosed && post.postType === 'job'
+                ? 'text-slate-500 line-through'
+                : 'text-slate-900'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+            <span className="truncate">{footerDate.value}</span>
+          </span>
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold shrink-0 whitespace-nowrap ${statusBadge.cls}`}
+        >
+          {statusBadge.icon}
+          <span>{statusBadge.label}</span>
+        </span>
+      </a>
     </article>
   );
 };

@@ -270,6 +270,43 @@ export function isValidExternalUrl(url?: string, rejectBareSocialHosts = false):
   }
 }
 
+/**
+ * Validates that an external CTA URL is a genuine HTTP(S) URL AND does not point back to the current post page.
+ */
+export function isDistinctExternalUrl(url?: string, currentSlug?: string): boolean {
+  if (!isValidExternalUrl(url)) return false;
+  try {
+    const parsed = new URL(url!.trim());
+    const normalizedPath = parsed.pathname.replace(/\/+$/, '').toLowerCase();
+    const currentPath =
+      typeof window !== 'undefined'
+        ? window.location.pathname.replace(/\/+$/, '').toLowerCase()
+        : '';
+
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const isSamePortal =
+      host === 'mpexamupdates.in' ||
+      (typeof window !== 'undefined' && host === window.location.hostname.replace(/^www\./, '').toLowerCase());
+
+    if (isSamePortal) {
+      if (currentPath && normalizedPath === currentPath) return false;
+      if (currentSlug) {
+        const slugLower = currentSlug.trim().toLowerCase();
+        if (
+          normalizedPath === `/job/${slugLower}` ||
+          normalizedPath === `/post/${slugLower}` ||
+          normalizedPath === `/${slugLower}`
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface PostTypeMeta {
   type: PostType;
   labelHindi: string;
@@ -277,6 +314,7 @@ export interface PostTypeMeta {
   ctaLabel: string;
   accentTextClass: string;
   softBgClass: string;
+  solidBadgeClass: string;
 }
 
 export function getPostTypeMeta(type?: string): PostTypeMeta {
@@ -286,18 +324,20 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         type: 'job',
         labelHindi: 'सरकारी भर्ती',
         labelEnglish: 'Recruitment',
-        ctaLabel: 'भर्ती विवरण देखें',
-        accentTextClass: 'text-[#1e3a8a]',
-        softBgClass: 'bg-blue-50 text-[#1e3a8a]'
+        ctaLabel: 'विवरण देखें',
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-[#0f2b5b] text-white'
       };
     case 'admit_card':
       return {
         type: 'admit_card',
         labelHindi: 'प्रवेश पत्र',
         labelEnglish: 'Admit Card',
-        ctaLabel: 'एडमिट कार्ड डाउनलोड करें',
-        accentTextClass: 'text-amber-800',
-        softBgClass: 'bg-amber-50 text-amber-800'
+        ctaLabel: 'एडमिट कार्ड देखें',
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-[#163a75] text-white'
       };
     case 'result':
       return {
@@ -305,8 +345,9 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'परीक्षा परिणाम',
         labelEnglish: 'Result',
         ctaLabel: 'रिजल्ट देखें',
-        accentTextClass: 'text-emerald-800',
-        softBgClass: 'bg-emerald-50 text-emerald-800'
+        accentTextClass: 'text-[#15803d]',
+        softBgClass: 'bg-emerald-50 text-[#15803d]',
+        solidBadgeClass: 'bg-[#15803d] text-white'
       };
     case 'answer_key':
       return {
@@ -314,8 +355,9 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'उत्तर कुंजी',
         labelEnglish: 'Answer Key',
         ctaLabel: 'उत्तर कुंजी देखें',
-        accentTextClass: 'text-indigo-800',
-        softBgClass: 'bg-indigo-50 text-indigo-800'
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-[#0f2b5b] text-white'
       };
     case 'syllabus':
       return {
@@ -323,8 +365,9 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'पाठ्यक्रम',
         labelEnglish: 'Syllabus',
         ctaLabel: 'सिलेबस देखें',
-        accentTextClass: 'text-teal-800',
-        softBgClass: 'bg-teal-50 text-teal-800'
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-slate-700 text-white'
       };
     case 'admission':
       return {
@@ -332,8 +375,9 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'प्रवेश सूचना',
         labelEnglish: 'Admission',
         ctaLabel: 'प्रवेश विवरण देखें',
-        accentTextClass: 'text-sky-800',
-        softBgClass: 'bg-sky-50 text-sky-800'
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-[#163a75] text-white'
       };
     case 'previous_paper':
       return {
@@ -341,8 +385,9 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'पिछले वर्ष के पेपर',
         labelEnglish: 'Previous Paper',
         ctaLabel: 'प्रश्न पत्र देखें',
-        accentTextClass: 'text-violet-800',
-        softBgClass: 'bg-violet-50 text-violet-800'
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-slate-700 text-white'
       };
     case 'scheme':
       return {
@@ -350,17 +395,19 @@ export function getPostTypeMeta(type?: string): PostTypeMeta {
         labelHindi: 'सरकारी योजना',
         labelEnglish: 'Govt Scheme',
         ctaLabel: 'योजना विवरण देखें',
-        accentTextClass: 'text-rose-800',
-        softBgClass: 'bg-rose-50 text-rose-800'
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-[#0f2b5b] text-white'
       };
     default:
       return {
         type: 'job',
         labelHindi: 'अपडेट',
         labelEnglish: 'Update',
-        ctaLabel: 'पूरी जानकारी पढ़ें',
-        accentTextClass: 'text-slate-800',
-        softBgClass: 'bg-slate-100 text-slate-800'
+        ctaLabel: 'विवरण देखें',
+        accentTextClass: 'text-[#0f2b5b]',
+        softBgClass: 'bg-slate-100 text-[#0f2b5b]',
+        solidBadgeClass: 'bg-slate-700 text-white'
       };
   }
 }

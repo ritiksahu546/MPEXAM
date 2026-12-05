@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Post,
   Category,
@@ -26,7 +26,6 @@ import { trackSiteSearch, trackCategoryClick } from '../../utils/analytics';
 import {
   Search,
   ChevronRight,
-  ArrowRight,
   Briefcase,
   CreditCard,
   Award,
@@ -57,9 +56,12 @@ interface Props {
   onSelectPost: (slug: string) => void;
 }
 
+function formatCountPill(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export const HomeView: React.FC<Props> = ({
   posts,
-  categories,
   adSlots,
   settings,
   homepageSections,
@@ -67,7 +69,6 @@ export const HomeView: React.FC<Props> = ({
   onSelectPost
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileBoardTab, setMobileBoardTab] = useState<'jobs' | 'admit_cards' | 'results'>('jobs');
 
   const publishedPosts = useMemo(
     () =>
@@ -101,12 +102,71 @@ export const HomeView: React.FC<Props> = ({
     () => publishedPosts.filter(p => p.postType === 'syllabus'),
     [publishedPosts]
   );
+  const admissionPosts = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'admission'),
+    [publishedPosts]
+  );
   const featuredPosts = useMemo(
     () => publishedPosts.filter(p => p.featured).slice(0, 4),
     [publishedPosts]
   );
 
-  // Closing Soon: strictly valid Asia/Kolkata deadlines >= 0 and <= 15 days, sorted by nearest deadline
+  // Active populated boards only (hide boards with 0 posts)
+  const activeBoards = useMemo(() => {
+    const boards: Array<{
+      id: 'jobs' | 'admit_cards' | 'results';
+      tabLabel: string;
+      title: string;
+      titleEn: string;
+      posts: Post[];
+      accentColor: 'blue' | 'amber' | 'emerald';
+      route: string;
+    }> = [];
+    if (latestJobs.length > 0) {
+      boards.push({
+        id: 'jobs',
+        tabLabel: 'लेटेस्ट जॉब्स',
+        title: 'नवीनतम सरकारी नौकरी',
+        titleEn: 'Latest Jobs',
+        posts: latestJobs,
+        accentColor: 'blue',
+        route: 'jobs'
+      });
+    }
+    if (latestAdmitCards.length > 0) {
+      boards.push({
+        id: 'admit_cards',
+        tabLabel: 'एडमिट कार्ड',
+        title: 'एडमिट कार्ड',
+        titleEn: 'Admit Cards',
+        posts: latestAdmitCards,
+        accentColor: 'amber',
+        route: 'admit-cards'
+      });
+    }
+    if (latestResults.length > 0) {
+      boards.push({
+        id: 'results',
+        tabLabel: 'रिजल्ट',
+        title: 'परीक्षा परिणाम',
+        titleEn: 'Results',
+        posts: latestResults,
+        accentColor: 'emerald',
+        route: 'results'
+      });
+    }
+    return boards;
+  }, [latestJobs, latestAdmitCards, latestResults]);
+
+  const [mobileBoardTab, setMobileBoardTab] = useState<'jobs' | 'admit_cards' | 'results'>('jobs');
+
+  useEffect(() => {
+    if (activeBoards.length > 0 && !activeBoards.some(b => b.id === mobileBoardTab)) {
+      setMobileBoardTab(activeBoards[0].id);
+    }
+  }, [activeBoards, mobileBoardTab]);
+
+  // Closing Soon: strictly valid Asia/Kolkata deadlines >= 0 and <= 15 days
   const closingSoonPosts = useMemo(() => {
     return publishedPosts
       .filter(p => p.postType === 'job' || p.postType === 'admission')
@@ -155,6 +215,13 @@ export const HomeView: React.FC<Props> = ({
     }));
   }, [publishedPosts]);
 
+  const hasAnyContentSection =
+    activeBoards.length > 0 ||
+    mpJobs.length > 0 ||
+    centralJobs.length > 0 ||
+    latestAnswerKeys.length > 0 ||
+    syllabusPosts.length > 0;
+
   const getAd = (key: string) => findAdSlot(adSlots, key);
 
   const handleHeroSearch = (e: React.FormEvent) => {
@@ -168,23 +235,69 @@ export const HomeView: React.FC<Props> = ({
     }
   };
 
-  const quickSearchSuggestions = [
-    'MP Police',
-    'MPPSC',
-    'MPESB Vyapam',
-    'Patwari',
-    'Shikshak Varg 3',
-    'SSC',
-    'Railway'
-  ];
+  const quickSearchSuggestions = ['MPPSC', 'MP Police', 'MPESB', 'Patwari', 'SSC', 'Railway'];
 
   const primaryQuickCategories = [
-    { label: 'लेटेस्ट जॉब्स', en: 'Latest Jobs', route: 'jobs', href: '/jobs', icon: Briefcase, count: latestJobs.length },
-    { label: 'एडमिट कार्ड', en: 'Admit Cards', route: 'admit-cards', href: '/admit-cards', icon: CreditCard, count: latestAdmitCards.length },
-    { label: 'परीक्षा परिणाम', en: 'Results', route: 'results', href: '/results', icon: Award, count: latestResults.length },
-    { label: 'उत्तर कुंजी', en: 'Answer Keys', route: 'answer-keys', href: '/answer-keys', icon: KeyRound, count: latestAnswerKeys.length },
-    { label: 'सिलेबस', en: 'Syllabus', route: 'category/syllabus', href: '/category/syllabus', icon: BookOpen, count: syllabusPosts.length },
-    { label: 'एडमिशन', en: 'Admissions', route: 'admissions', href: '/admissions', icon: GraduationCap, count: publishedPosts.filter(p => p.postType === 'admission').length }
+    {
+      label: 'लेटेस्ट जॉब्स',
+      en: 'Latest Jobs',
+      route: 'jobs',
+      href: '/jobs',
+      icon: Briefcase,
+      count: latestJobs.length,
+      singular: 'Job',
+      plural: 'Jobs'
+    },
+    {
+      label: 'एडमिट कार्ड',
+      en: 'Admit Cards',
+      route: 'admit-cards',
+      href: '/admit-cards',
+      icon: CreditCard,
+      count: latestAdmitCards.length,
+      singular: 'Admit Card',
+      plural: 'Admit Cards'
+    },
+    {
+      label: 'परीक्षा परिणाम',
+      en: 'Results',
+      route: 'results',
+      href: '/results',
+      icon: Award,
+      count: latestResults.length,
+      singular: 'Result',
+      plural: 'Results'
+    },
+    {
+      label: 'उत्तर कुंजी',
+      en: 'Answer Keys',
+      route: 'answer-keys',
+      href: '/answer-keys',
+      icon: KeyRound,
+      count: latestAnswerKeys.length,
+      singular: 'Answer Key',
+      plural: 'Answer Keys'
+    },
+    {
+      label: 'सिलेबस',
+      en: 'Syllabus',
+      route: 'category/syllabus',
+      href: '/category/syllabus',
+      icon: BookOpen,
+      count: syllabusPosts.length,
+      singular: 'Syllabus',
+      plural: 'Syllabi'
+    },
+    {
+      label: 'एडमिशन',
+      en: 'Admissions',
+      route: 'admissions',
+      href: '/admissions',
+      icon: GraduationCap,
+      count: admissionPosts.length,
+      singular: 'Admission',
+      plural: 'Admissions'
+    }
   ];
 
   const popularDepartments = [
@@ -220,7 +333,7 @@ export const HomeView: React.FC<Props> = ({
   ];
 
   return (
-    <div className="space-y-8 sm:space-y-10">
+    <div className="space-y-7 sm:space-y-8">
       {/* Dynamic SEO Head & Structured Data */}
       <SEOHead
         title={`${settings.siteName || 'MP Exam Updates'} - मध्य प्रदेश सरकारी नौकरी, MPPSC, MPESB, एडमिट कार्ड, रिजल्ट`}
@@ -234,42 +347,40 @@ export const HomeView: React.FC<Props> = ({
       />
 
       {/* =========================================================================
-          1. COMPACT INSTITUTIONAL HERO + SEARCH
+          1. COMPACT HERO (~170-190px desktop so Quick Categories appear above fold)
           ========================================================================= */}
       <section aria-label="Portal Search Hero" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="bg-[#0f2b5b] text-white rounded-2xl px-4 py-7 sm:px-8 sm:py-10 border border-[#163a75] shadow-sm">
+        <div className="bg-[#0f2b5b] text-white rounded-xl px-4 py-4 sm:px-6 sm:py-5 border border-[#163a75] shadow-2xs">
           <div className="max-w-3xl mx-auto text-center">
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-snug">
-              Madhya Pradesh Government Jobs &amp; Exam Updates
+            <h1 className="text-[24px] sm:text-[32px] lg:text-[34px] font-extrabold text-white tracking-tight leading-tight">
+              मध्य प्रदेश सरकारी नौकरी एवं परीक्षा अपडेट
             </h1>
-            <p className="text-sm sm:text-base text-blue-100 mt-2 leading-relaxed max-w-2xl mx-auto">
-              मध्य प्रदेश एवं केंद्र सरकार की नवीनतम भर्तियां, एडमिट कार्ड, रिजल्ट, उत्तर कुंजी और परीक्षा कैलेंडर — एक विश्वसनीय स्थान पर।
-            </p>
 
-            {/* Search Form */}
-            <form onSubmit={handleHeroSearch} className="mt-5 max-w-2xl mx-auto">
-              <div className="flex items-center bg-white rounded-xl p-1.5 shadow-sm border border-slate-200 focus-within:ring-2 focus-within:ring-amber-400">
-                <Search className="w-5 h-5 text-slate-400 ml-3 mr-2 shrink-0" aria-hidden="true" />
+            {/* Single Prominent Search Experience */}
+            <form onSubmit={handleHeroSearch} className="mt-3 max-w-2xl mx-auto">
+              <div className="flex items-center bg-white rounded-lg p-1 shadow-2xs border border-slate-200 focus-within:ring-2 focus-within:ring-amber-400">
+                <Search className="w-5 h-5 text-slate-500 ml-2.5 mr-2 shrink-0" aria-hidden="true" />
                 <input
+                  id="hero-portal-search"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="खोजें: MPPSC, MP Police, MPESB, Patwari, Admit Card, Result..."
                   aria-label="Search government jobs and exam updates"
-                  className="w-full min-h-[40px] py-1.5 px-1 text-sm sm:text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-hidden bg-transparent"
+                  className="w-full min-h-[42px] py-1.5 px-1 text-base text-slate-900 placeholder:text-slate-500 focus:outline-hidden bg-transparent"
                 />
                 <button
                   type="submit"
-                  className="shrink-0 min-h-[40px] bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white font-semibold px-4 sm:px-6 rounded-lg text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className="shrink-0 min-h-[42px] bg-[#15803d] hover:bg-[#166534] text-white font-bold px-4 sm:px-6 rounded-md text-sm transition-colors cursor-pointer whitespace-nowrap"
                 >
                   खोजें
                 </button>
               </div>
             </form>
 
-            {/* Quick Search Suggestions */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3.5 text-xs">
-              <span className="text-blue-200 font-medium mr-1">लोकप्रिय खोज:</span>
+            {/* Compact Single-Line Quick Keywords */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2.5 text-xs">
+              <span className="text-slate-200 font-medium mr-0.5">लोकप्रिय:</span>
               {quickSearchSuggestions.map((keyword) => (
                 <button
                   key={keyword}
@@ -278,7 +389,7 @@ export const HomeView: React.FC<Props> = ({
                     trackSiteSearch(keyword, 'hero_trending_chip');
                     onNavigate(`search?q=${encodeURIComponent(keyword)}`);
                   }}
-                  className="bg-[#163a75] hover:bg-[#1e4b94] text-blue-50 px-2.5 py-1 rounded-md border border-blue-400/20 transition-colors cursor-pointer"
+                  className="bg-[#163a75] hover:bg-[#1e4b94] text-white px-2.5 py-1 rounded border border-white/15 transition-colors cursor-pointer"
                 >
                   {keyword}
                 </button>
@@ -289,13 +400,14 @@ export const HomeView: React.FC<Props> = ({
       </section>
 
       {/* =========================================================================
-          2. SIX PRIMARY QUICK CATEGORIES + VIEW ALL
+          2. SIX PRIMARY QUICK CATEGORIES (Above the Fold, Proper Pill Count Badges)
           ========================================================================= */}
       {homepageSections?.quickCategoryGrid !== false && (
         <section aria-label="Quick Categories" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
-              प्रमुख श्रेणियां (Quick Categories)
+          <div className="flex items-baseline justify-between gap-2 mb-3">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>प्रमुख श्रेणियां</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Quick Categories</span>
             </h2>
             <a
               href="/categories"
@@ -303,9 +415,9 @@ export const HomeView: React.FC<Props> = ({
                 e.preventDefault();
                 onNavigate('categories');
               }}
-              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
+              className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 py-1"
             >
-              <span>सभी श्रेणियां देखें</span>
+              <span>सभी श्रेणियां</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
@@ -322,23 +434,30 @@ export const HomeView: React.FC<Props> = ({
                     trackCategoryClick(item.route, item.label, 'home_quick_grid');
                     onNavigate(item.route);
                   }}
-                  className="bg-white border border-slate-200 hover:border-[#1d4ed8] rounded-xl p-3.5 transition-all hover:shadow-2xs flex flex-col justify-between group min-h-[84px]"
+                  className="bg-white border border-slate-200 hover:border-[#0f2b5b] rounded-xl p-3.5 transition-all hover:shadow-2xs flex flex-col justify-between gap-2.5 group min-h-[104px]"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#0f2b5b] group-hover:bg-[#0f2b5b] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0f2b5b] group-hover:bg-[#0f2b5b] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                       <Icon className="w-4 h-4" aria-hidden="true" />
                     </div>
-                    {item.count > 0 && (
-                      <span className="text-xs font-bold tabular-nums text-slate-500">
-                        {item.count}
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-bold text-[#0f2b5b] leading-tight truncate">
+                        {item.label}
+                      </div>
+                      <div className="text-[12px] text-slate-600 truncate">{item.en}</div>
+                    </div>
+                  </div>
+
+                  <div>
+                    {item.count > 0 ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums whitespace-nowrap">
+                        {formatCountPill(item.count, item.singular, item.plural)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center text-[12px] font-semibold text-slate-600">
+                        अपडेट देखें →
                       </span>
                     )}
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] leading-tight">
-                      {item.label}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{item.en}</div>
                   </div>
                 </a>
               );
@@ -348,14 +467,15 @@ export const HomeView: React.FC<Props> = ({
       )}
 
       {/* =========================================================================
-          3. LATEST IMPORTANT ANNOUNCEMENTS (Featured / Priority Updates)
+          3. LATEST IMPORTANT ANNOUNCEMENTS (Only when featured posts exist)
           ========================================================================= */}
       {homepageSections?.featuredPosts !== false && featuredPosts.length > 0 && (
         <section aria-label="Important Announcements" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                महत्वपूर्ण घोषणाएं (Important Announcements)
+            <div className="flex items-baseline justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+              <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                <span>महत्वपूर्ण घोषणाएं</span>
+                <span className="text-[13px] sm:text-sm font-medium text-slate-600">Important Announcements</span>
               </h2>
               <a
                 href="/jobs"
@@ -363,170 +483,170 @@ export const HomeView: React.FC<Props> = ({
                   e.preventDefault();
                   onNavigate('jobs');
                 }}
-                className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                className="text-[13px] font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
               >
                 सभी देखें →
               </a>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {featuredPosts.map((post) => {
-                const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
-                return (
-                  <a
-                    key={post.id}
-                    href={`/job/${post.slug}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onSelectPost(post.slug);
-                    }}
-                    className="p-3 rounded-lg bg-slate-50 hover:bg-blue-50/50 border border-slate-200 hover:border-[#1d4ed8]/50 transition-colors flex items-start justify-between gap-3 group"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2 leading-snug">
-                        {post.titleHindi || post.title}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-1">
-                        {post.organization && <span>{post.organization}</span>}
-                        {post.applicationLastDate && (
-                          <span className={`tabular-nums font-semibold ${deadline.isUrgent ? 'text-red-700' : 'text-slate-600'}`}>
-                            • अंतिम तिथि: {post.applicationLastDate}
-                          </span>
-                        )}
-                      </div>
+              {featuredPosts.map((post) => (
+                <a
+                  key={post.id}
+                  href={`/job/${post.slug}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSelectPost(post.slug);
+                  }}
+                  className="p-3.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200 hover:border-[#0f2b5b] transition-colors flex items-start justify-between gap-3 group"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-[#0f2b5b] group-hover:underline line-clamp-2 leading-snug">
+                      {post.titleHindi || post.title}
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0 mt-0.5" aria-hidden="true" />
-                  </a>
-                );
-              })}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-slate-600 mt-1">
+                      {post.organization && <span>{post.organization}</span>}
+                      {post.postType === 'admit_card' && post.examDate && (
+                        <span className="tabular-nums font-bold text-[#0f2b5b]">
+                          • परीक्षा तिथि: {post.examDate}
+                        </span>
+                      )}
+                      {post.postType !== 'admit_card' && post.applicationLastDate && (
+                        <span className="tabular-nums font-bold text-[#0f2b5b]">
+                          • अंतिम तिथि: {post.applicationLastDate}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#0f2b5b] shrink-0 mt-1" aria-hidden="true" />
+                </a>
+              ))}
             </div>
           </div>
         </section>
       )}
 
       {/* =========================================================================
-          4. LATEST JOBS / ADMIT CARDS / RESULTS (3-Col Desktop, Tabs Mobile)
+          4. POPULATED BOARDS ONLY (Latest Jobs / Admit Cards / Results)
+             Zero-post boards are hidden; if all empty, show one compact Latest Updates block
           ========================================================================= */}
-      <section aria-label="Latest Jobs Admit Cards Results Board" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              ताज़ा भर्ती, एडमिट कार्ड एवं रिजल्ट
+      {activeBoards.length > 0 && (
+        <section aria-label="Latest Updates Board" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="mb-3.5">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>ताज़ा भर्ती एवं परीक्षा अपडेट</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Latest Board Updates</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Latest Jobs, Admit Cards &amp; Examination Results at a glance
-            </p>
           </div>
-        </div>
 
-        {/* Mobile Compact Tabs (< md) */}
-        <div className="md:hidden space-y-3">
-          <div
-            role="tablist"
-            aria-label="Exam updates categories"
-            className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-xl"
-          >
-            {[
-              { id: 'jobs' as const, label: 'लेटेस्ट जॉब्स' },
-              { id: 'admit_cards' as const, label: 'एडमिट कार्ड' },
-              { id: 'results' as const, label: 'रिजल्ट' }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={mobileBoardTab === tab.id}
-                onClick={() => setMobileBoardTab(tab.id)}
-                className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  mobileBoardTab === tab.id
-                    ? 'bg-[#0f2b5b] text-white shadow-2xs'
-                    : 'text-slate-700 hover:text-slate-900'
+          {/* Mobile Tabs (< md) — Only show tab bar when 2+ boards have posts */}
+          <div className="md:hidden space-y-3">
+            {activeBoards.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="Exam updates categories"
+                className={`grid gap-1 p-1 bg-slate-200/80 rounded-xl ${
+                  activeBoards.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
                 }`}
               >
-                {tab.label}
-              </button>
+                {activeBoards.map((board) => (
+                  <button
+                    key={board.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={mobileBoardTab === board.id}
+                    onClick={() => setMobileBoardTab(board.id)}
+                    className={`min-h-[44px] px-2 rounded-lg text-[13px] font-bold transition-colors cursor-pointer ${
+                      mobileBoardTab === board.id
+                        ? 'bg-[#0f2b5b] text-white shadow-2xs'
+                        : 'text-slate-700 hover:text-[#0f2b5b]'
+                    }`}
+                  >
+                    {board.tabLabel}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {activeBoards
+              .filter(b => activeBoards.length === 1 || b.id === mobileBoardTab)
+              .map((board) => (
+                <QuickTableCard
+                  key={board.id}
+                  title={board.title}
+                  titleEn={board.titleEn}
+                  posts={board.posts}
+                  accentColor={board.accentColor}
+                  onSelectPost={onSelectPost}
+                  onViewAll={() => onNavigate(board.route)}
+                />
+              ))}
+          </div>
+
+          {/* Tablet & Desktop Grid — Dynamically sized to only populated boards */}
+          <div
+            className={`hidden md:grid gap-4 ${
+              activeBoards.length === 1
+                ? 'grid-cols-1'
+                : activeBoards.length === 2
+                  ? 'md:grid-cols-2'
+                  : 'md:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
+            {activeBoards.map((board, index) => (
+              <div
+                key={board.id}
+                className={activeBoards.length === 3 && index === 2 ? 'md:col-span-2 lg:col-span-1' : ''}
+              >
+                <QuickTableCard
+                  title={board.title}
+                  titleEn={board.titleEn}
+                  posts={board.posts}
+                  accentColor={board.accentColor}
+                  onSelectPost={onSelectPost}
+                  onViewAll={() => onNavigate(board.route)}
+                />
+              </div>
             ))}
           </div>
+        </section>
+      )}
 
-          {mobileBoardTab === 'jobs' && (
-            <QuickTableCard
-              title="नवीनतम सरकारी नौकरी"
-              titleEn="Latest Jobs"
-              posts={latestJobs}
-              accentColor="blue"
-              onSelectPost={onSelectPost}
-              onViewAll={() => onNavigate('jobs')}
-            />
-          )}
-          {mobileBoardTab === 'admit_cards' && (
-            <QuickTableCard
-              title="एडमिट कार्ड"
-              titleEn="Admit Cards"
-              posts={latestAdmitCards}
-              accentColor="amber"
-              onSelectPost={onSelectPost}
-              onViewAll={() => onNavigate('admit-cards')}
-            />
-          )}
-          {mobileBoardTab === 'results' && (
-            <QuickTableCard
-              title="परीक्षा परिणाम"
-              titleEn="Results"
-              posts={latestResults}
-              accentColor="emerald"
-              onSelectPost={onSelectPost}
-              onViewAll={() => onNavigate('results')}
-            />
-          )}
-        </div>
-
-        {/* Tablet (2-col) & Desktop (3-col) */}
-        <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <QuickTableCard
-            title="नवीनतम सरकारी नौकरी"
-            titleEn="Latest Jobs"
-            posts={latestJobs}
-            accentColor="blue"
-            onSelectPost={onSelectPost}
-            onViewAll={() => onNavigate('jobs')}
-          />
-          <QuickTableCard
-            title="एडमिट कार्ड"
-            titleEn="Admit Cards"
-            posts={latestAdmitCards}
-            accentColor="amber"
-            onSelectPost={onSelectPost}
-            onViewAll={() => onNavigate('admit-cards')}
-          />
-          <div className="md:col-span-2 lg:col-span-1">
-            <QuickTableCard
-              title="परीक्षा परिणाम"
-              titleEn="Results"
-              posts={latestResults}
-              accentColor="emerald"
-              onSelectPost={onSelectPost}
-              onViewAll={() => onNavigate('results')}
-            />
+      {/* Single Compact Fallback Latest Updates Section when no category boards have posts */}
+      {!hasAnyContentSection && (
+        <section aria-label="Latest Updates" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2 mb-3">
+              <span>नवीनतम अपडेट</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Latest Updates</span>
+            </h2>
+            {publishedPosts.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {publishedPosts.slice(0, 6).map((post) => (
+                  <JobCard key={post.id} post={post} onSelect={onSelectPost} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-600 py-4">
+                वर्तमान में कोई प्रकाशित अपडेट उपलब्ध नहीं है। नई अधिसूचना जारी होते ही यहाँ प्रदर्शित की जाएगी।
+              </p>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* =========================================================================
-          5. CLOSING SOON VACANCIES (Asia/Kolkata, Auto-Excludes Expired)
+          5. CLOSING SOON VACANCIES (Hidden if empty; no red heading icon accent)
           ========================================================================= */}
       {closingSoonPosts.length > 0 && (
         <section aria-label="Closing Soon Vacancies" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                    अंतिम तिथि निकट (Closing Soon Vacancies)
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    नजदीकी अंतिम तिथि के अनुसार क्रमबद्ध सक्रिय भर्तियां (IST)
-                  </p>
-                </div>
+            <div className="flex items-baseline justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <Clock className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                  <span>अंतिम तिथि निकट</span>
+                  <span className="text-[13px] sm:text-sm font-medium text-slate-600">Closing Soon (IST)</span>
+                </h2>
               </div>
               <a
                 href="/jobs?sort=closing_soon"
@@ -534,13 +654,13 @@ export const HomeView: React.FC<Props> = ({
                   e.preventDefault();
                   onNavigate('jobs?sort=closing_soon');
                 }}
-                className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
               >
                 सभी देखें →
               </a>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {closingSoonPosts.map(({ post, deadline }) => (
                 <a
                   key={post.id}
@@ -549,31 +669,30 @@ export const HomeView: React.FC<Props> = ({
                     e.preventDefault();
                     onSelectPost(post.slug);
                   }}
-                  className="p-3.5 rounded-xl border border-slate-200 hover:border-red-300 bg-slate-50/70 hover:bg-white transition-all flex flex-col justify-between gap-2 group"
+                  className="h-full p-4 rounded-xl border border-slate-200 hover:border-[#0f2b5b] bg-slate-50/70 hover:bg-white transition-all flex flex-col justify-between gap-3 group"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded ${
-                          deadline.status === 'last_day' || deadline.isUrgent
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}
-                      >
-                        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>{deadline.status === 'last_day' ? 'आज अंतिम दिन (Last Day)' : `${deadline.daysLeft} दिन शेष`}</span>
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                        {post.applicationLastDate}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2 leading-snug">
+                    <h3 className="text-base font-bold text-[#0f2b5b] group-hover:underline line-clamp-2 min-h-[2.75rem] leading-snug">
                       {post.titleHindi || post.title}
                     </h3>
+                    <p className="text-[13px] text-slate-600 truncate mt-1">
+                      {post.organization || 'आधिकारिक भर्ती'}
+                    </p>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-200/70">
-                    <span className="truncate">{post.organization || 'आधिकारिक भर्ती'}</span>
-                    <span className="font-semibold text-[#1d4ed8] shrink-0 ml-2">विवरण →</span>
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-200/80 mt-auto">
+                    <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                      {post.applicationLastDate}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-md whitespace-nowrap ${
+                        deadline.status === 'last_day' || deadline.isUrgent
+                          ? 'bg-[#b91c1c] text-white'
+                          : 'bg-[#b45309] text-white'
+                      }`}
+                    >
+                      <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>{deadline.status === 'last_day' ? 'आज अंतिम दिन' : `${deadline.daysLeft} दिन शेष`}</span>
+                    </span>
                   </div>
                 </a>
               ))}
@@ -588,67 +707,53 @@ export const HomeView: React.FC<Props> = ({
       </div>
 
       {/* =========================================================================
-          6. MP GOVERNMENT JOBS (Latest Cards)
+          6. MP GOVERNMENT JOBS (Strictly hidden when mpJobs has 0 posts)
           ========================================================================= */}
-      {homepageSections?.latestPosts !== false && (
+      {homepageSections?.latestPosts !== false && mpJobs.length > 0 && (
         <section aria-label="MP Government Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                मध्य प्रदेश सरकारी नौकरी (MP Govt Jobs)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                मध्य प्रदेश शासन, MPPSC, MPESB एवं राज्य विभागों की नवीनतम विज्ञप्तियां
-              </p>
-            </div>
+          <div className="flex items-baseline justify-between gap-2 mb-4">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>मध्य प्रदेश सरकारी नौकरी</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">MP Govt Jobs</span>
+            </h2>
             <a
               href="/mp-jobs"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('mp-jobs');
               }}
-              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
+              className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0"
             >
               <span>सभी MP जॉब्स</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
 
-          {mpJobs.length > 0 || latestJobs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(mpJobs.length > 0 ? mpJobs : latestJobs.slice(0, 6)).map((post) => (
-                <JobCard key={post.id} post={post} onSelect={onSelectPost} />
-              ))}
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-600">
-              वर्तमान में कोई प्रकाशित सरकारी नौकरी उपलब्ध नहीं है। नई विज्ञप्ति जारी होते ही यहाँ दिखाई देगी।
-            </div>
-          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {mpJobs.map((post) => (
+              <JobCard key={post.id} post={post} onSelect={onSelectPost} />
+            ))}
+          </div>
         </section>
       )}
 
       {/* =========================================================================
-          7. CENTRAL GOVERNMENT JOBS
+          7. CENTRAL GOVERNMENT JOBS (Strictly hidden when centralJobs has 0 posts)
           ========================================================================= */}
       {centralJobs.length > 0 && (
         <section aria-label="Central Government Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                केंद्र सरकार की नौकरियां (Central Govt Jobs)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                SSC, Railway, Banking, UPSC एवं अखिल भारतीय भर्ती अपडेट
-              </p>
-            </div>
+          <div className="flex items-baseline justify-between gap-2 mb-4">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>केंद्र सरकार की नौकरियां</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Central Govt Jobs</span>
+            </h2>
             <a
               href="/central-jobs"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('central-jobs');
               }}
-              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
+              className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0"
             >
               <span>सभी सेंट्रल जॉब्स</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -672,22 +777,18 @@ export const HomeView: React.FC<Props> = ({
           8. POPULAR DEPARTMENTS
           ========================================================================= */}
       <section aria-label="Popular Departments" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="flex items-center justify-between gap-2 mb-3.5">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              प्रमुख विभाग एवं भर्ती बोर्ड (Popular Departments)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              विभाग के अनुसार भर्ती अधिसूचनाएं और परीक्षा अपडेट देखें
-            </p>
-          </div>
+        <div className="flex items-baseline justify-between gap-2 mb-3.5">
+          <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+            <span>प्रमुख विभाग एवं भर्ती बोर्ड</span>
+            <span className="text-[13px] sm:text-sm font-medium text-slate-600">Popular Departments</span>
+          </h2>
           <a
             href="/categories"
             onClick={(e) => {
               e.preventDefault();
               onNavigate('categories');
             }}
-            className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+            className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
           >
             सभी विभाग →
           </a>
@@ -702,14 +803,14 @@ export const HomeView: React.FC<Props> = ({
                 e.preventDefault();
                 onNavigate(dept.route);
               }}
-              className="bg-white border border-slate-200 hover:border-[#1d4ed8] rounded-xl p-3.5 transition-colors group flex items-start gap-2.5"
+              className="bg-white border border-slate-200 hover:border-[#0f2b5b] rounded-xl p-3.5 transition-colors group flex items-start gap-2.5 min-h-[68px]"
             >
-              <Building2 className="w-4 h-4 text-[#1d4ed8] shrink-0 mt-0.5" aria-hidden="true" />
+              <Building2 className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] truncate">
+                <div className="text-[14px] font-bold text-[#0f2b5b] group-hover:underline truncate">
                   {dept.name}
                 </div>
-                <div className="text-[11px] text-slate-500 truncate mt-0.5">{dept.sub}</div>
+                <div className="text-[12px] text-slate-600 truncate mt-0.5">{dept.sub}</div>
               </div>
             </a>
           ))}
@@ -717,22 +818,18 @@ export const HomeView: React.FC<Props> = ({
       </section>
 
       {/* =========================================================================
-          9. UPCOMING EXAM CALENDAR
+          9. UPCOMING EXAM CALENDAR (Responsive stacked rows <768px + short headers)
           ========================================================================= */}
       {homepageSections?.examCalendar !== false && calendarPosts.length > 0 && (
         <section aria-label="Upcoming Exam Calendar" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-baseline justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
                 <Calendar className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                    आगामी परीक्षा कैलेंडर (Upcoming Exam Calendar)
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    आवेदन अंतिम तिथि एवं परीक्षा कार्यक्रम एक नज़र में
-                  </p>
-                </div>
+                <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                  <span>आगामी परीक्षा कैलेंडर</span>
+                  <span className="text-[13px] sm:text-sm font-medium text-slate-600">Exam Calendar</span>
+                </h2>
               </div>
               <a
                 href="/exam-calendar"
@@ -740,14 +837,14 @@ export const HomeView: React.FC<Props> = ({
                   e.preventDefault();
                   onNavigate('exam-calendar');
                 }}
-                className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
               >
                 पूरा कैलेंडर →
               </a>
             </div>
 
-            {/* Mobile Stacked Calendar Cards */}
-            <div className="md:hidden divide-y divide-slate-100">
+            {/* Mobile Stacked Label-Value Rows (<768px) */}
+            <div className="md:hidden divide-y divide-slate-200">
               {calendarPosts.slice(0, 6).map((post) => (
                 <a
                   key={post.id}
@@ -756,38 +853,45 @@ export const HomeView: React.FC<Props> = ({
                     e.preventDefault();
                     onSelectPost(post.slug);
                   }}
-                  className="py-3 block group"
+                  className="py-3.5 block group space-y-1.5"
                 >
-                  <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2">
+                  <div className="text-[15px] font-bold text-[#0f2b5b] group-hover:underline line-clamp-2">
                     {post.titleHindi || post.title}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">{post.organization}</div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs tabular-nums">
-                    {post.applicationLastDate && (
-                      <span className="text-slate-700">
-                        अंतिम तिथि: <strong className="text-red-700">{post.applicationLastDate}</strong>
-                      </span>
+                  <dl className="space-y-1 text-[13px]">
+                    {post.organization && (
+                      <div className="flex items-baseline gap-2">
+                        <dt className="min-w-[84px] text-slate-600 shrink-0">विभाग:</dt>
+                        <dd className="font-medium text-slate-800 truncate">{post.organization}</dd>
+                      </div>
+                    )}
+                    {post.applicationLastDate && post.postType !== 'admit_card' && (
+                      <div className="flex items-baseline gap-2">
+                        <dt className="min-w-[84px] text-slate-600 shrink-0">अंतिम तिथि:</dt>
+                        <dd className="font-bold text-slate-900 tabular-nums">{post.applicationLastDate}</dd>
+                      </div>
                     )}
                     {post.examDate && (
-                      <span className="text-slate-700">
-                        परीक्षा: <strong className="text-[#0f2b5b]">{post.examDate}</strong>
-                      </span>
+                      <div className="flex items-baseline gap-2">
+                        <dt className="min-w-[84px] text-slate-600 shrink-0">परीक्षा तिथि:</dt>
+                        <dd className="font-bold text-[#0f2b5b] tabular-nums">{post.examDate}</dd>
+                      </div>
                     )}
-                  </div>
+                  </dl>
                 </a>
               ))}
             </div>
 
-            {/* Tablet & Desktop Table */}
-            <div className="hidden md:block rounded-lg border border-slate-200 overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
+            {/* Tablet & Desktop Table (Short concise Hindi headers) */}
+            <div className="hidden md:block rounded-lg border border-slate-200 table-responsive">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-[#0f2b5b] font-bold border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4">भर्ती / परीक्षा का नाम</th>
-                    <th className="py-2.5 px-4">विभाग / आयोग</th>
-                    <th className="py-2.5 px-4">अंतिम तिथि</th>
-                    <th className="py-2.5 px-4">परीक्षा तिथि</th>
-                    <th className="py-2.5 px-4 text-right">विवरण</th>
+                    <th className="py-3 px-4">परीक्षा</th>
+                    <th className="py-3 px-4">विभाग</th>
+                    <th className="py-3 px-4 whitespace-nowrap">अंतिम तिथि</th>
+                    <th className="py-3 px-4 whitespace-nowrap">परीक्षा तिथि</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">लिंक</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -800,16 +904,16 @@ export const HomeView: React.FC<Props> = ({
                             e.preventDefault();
                             onSelectPost(post.slug);
                           }}
-                          className="hover:text-[#1d4ed8] line-clamp-1 block"
+                          className="text-[#0f2b5b] hover:underline line-clamp-1 block"
                         >
                           {post.titleHindi || post.title}
                         </a>
                       </td>
-                      <td className="py-3 px-4 text-slate-600">{post.organization || '—'}</td>
-                      <td className="py-3 px-4 font-semibold tabular-nums text-red-700">
-                        {post.applicationLastDate || '—'}
+                      <td className="py-3 px-4 text-slate-700">{post.organization || '—'}</td>
+                      <td className="py-3 px-4 font-bold tabular-nums text-slate-900 whitespace-nowrap">
+                        {post.postType === 'admit_card' ? '—' : post.applicationLastDate || '—'}
                       </td>
-                      <td className="py-3 px-4 font-medium tabular-nums text-slate-800">
+                      <td className="py-3 px-4 font-semibold tabular-nums text-[#0f2b5b] whitespace-nowrap">
                         {post.examDate || 'घोषित नहीं'}
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -819,9 +923,9 @@ export const HomeView: React.FC<Props> = ({
                             e.preventDefault();
                             onSelectPost(post.slug);
                           }}
-                          className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                          className="text-[13px] font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap"
                         >
-                          विवरण →
+                          देखें →
                         </a>
                       </td>
                     </tr>
@@ -834,31 +938,37 @@ export const HomeView: React.FC<Props> = ({
       )}
 
       {/* =========================================================================
-          10. ANSWER KEYS & SYLLABUS
+          10. ANSWER KEYS & SYLLABUS (Strictly hidden when empty)
           ========================================================================= */}
-      <section aria-label="Answer Keys and Syllabus" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Answer Keys */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900">उत्तर कुंजी (Answer Keys)</h2>
+      {(latestAnswerKeys.length > 0 || syllabusPosts.length > 0) && (
+        <section aria-label="Answer Keys and Syllabus" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div
+            className={`grid grid-cols-1 gap-5 ${
+              latestAnswerKeys.length > 0 && syllabusPosts.length > 0 ? 'lg:grid-cols-2' : ''
+            }`}
+          >
+            {latestAnswerKeys.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-baseline justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <KeyRound className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                    <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                      <span>उत्तर कुंजी</span>
+                      <span className="text-[13px] font-medium text-slate-600">Answer Keys</span>
+                    </h2>
+                  </div>
+                  <a
+                    href="/answer-keys"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('answer-keys');
+                    }}
+                    className="text-[13px] font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
+                  >
+                    सभी देखें →
+                  </a>
                 </div>
-                <a
-                  href="/answer-keys"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('answer-keys');
-                  }}
-                  className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
-                >
-                  सभी देखें →
-                </a>
-              </div>
 
-              {latestAnswerKeys.length > 0 ? (
                 <div className="divide-y divide-slate-100">
                   {latestAnswerKeys.slice(0, 5).map((post) => (
                     <a
@@ -868,49 +978,45 @@ export const HomeView: React.FC<Props> = ({
                         e.preventDefault();
                         onSelectPost(post.slug);
                       }}
-                      className="py-2.5 flex items-center justify-between gap-3 group"
+                      className="py-3 flex items-center justify-between gap-3 group min-h-[44px]"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-1">
+                        <div className="text-[15px] font-semibold text-slate-900 group-hover:text-[#0f2b5b] line-clamp-1">
                           {post.titleHindi || post.title}
                         </div>
                         {post.organization && (
-                          <div className="text-xs text-slate-500 mt-0.5 truncate">{post.organization}</div>
+                          <div className="text-[13px] text-slate-600 mt-0.5 truncate">{post.organization}</div>
                         )}
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0f2b5b] shrink-0" aria-hidden="true" />
                     </a>
                   ))}
                 </div>
-              ) : (
-                <p className="py-6 text-xs sm:text-sm text-slate-500 text-center">
-                  नई उत्तर कुंजी जारी होते ही यहाँ प्रकाशित की जाएगी।
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Syllabus */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <FileCheck2 className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-slate-900">परीक्षा पाठ्यक्रम (Syllabus &amp; Pattern)</h2>
-                </div>
-                <a
-                  href="/category/syllabus"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('category/syllabus');
-                  }}
-                  className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
-                >
-                  सभी देखें →
-                </a>
               </div>
+            )}
 
-              {syllabusPosts.length > 0 ? (
+            {syllabusPosts.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+                <div className="flex items-baseline justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileCheck2 className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                    <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                      <span>परीक्षा पाठ्यक्रम</span>
+                      <span className="text-[13px] font-medium text-slate-600">Syllabus</span>
+                    </h2>
+                  </div>
+                  <a
+                    href="/category/syllabus"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('category/syllabus');
+                    }}
+                    className="text-[13px] font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
+                  >
+                    सभी देखें →
+                  </a>
+                </div>
+
                 <div className="divide-y divide-slate-100">
                   {syllabusPosts.slice(0, 5).map((post) => (
                     <a
@@ -920,44 +1026,36 @@ export const HomeView: React.FC<Props> = ({
                         e.preventDefault();
                         onSelectPost(post.slug);
                       }}
-                      className="py-2.5 flex items-center justify-between gap-3 group"
+                      className="py-3 flex items-center justify-between gap-3 group min-h-[44px]"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-1">
+                        <div className="text-[15px] font-semibold text-slate-900 group-hover:text-[#0f2b5b] line-clamp-1">
                           {post.titleHindi || post.title}
                         </div>
                         {post.organization && (
-                          <div className="text-xs text-slate-500 mt-0.5 truncate">{post.organization}</div>
+                          <div className="text-[13px] text-slate-600 mt-0.5 truncate">{post.organization}</div>
                         )}
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0f2b5b] shrink-0" aria-hidden="true" />
                     </a>
                   ))}
                 </div>
-              ) : (
-                <p className="py-6 text-xs sm:text-sm text-slate-500 text-center">
-                  परीक्षा पाठ्यक्रम अपडेट होते ही यहाँ उपलब्ध होंगे।
-                </p>
-              )}
-            </div>
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* =========================================================================
-          11. QUALIFICATION-BASED JOBS (Strictly Derived from Real Post Qualifications)
+          11. QUALIFICATION-BASED JOBS
           ========================================================================= */}
       <section aria-label="Qualification Based Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                योग्यता के अनुसार नौकरी खोजें (Jobs by Qualification)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                अपनी शैक्षणिक योग्यता चुनकर उपयुक्त सरकारी भर्तियां देखें
-              </p>
-            </div>
+          <div className="mb-4">
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>योग्यता के अनुसार नौकरी</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Jobs by Qualification</span>
+            </h2>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
@@ -969,16 +1067,16 @@ export const HomeView: React.FC<Props> = ({
                   e.preventDefault();
                   onNavigate(`jobs?qualification=${q.key}`);
                 }}
-                className="p-3 rounded-xl border border-slate-200 hover:border-[#1d4ed8] bg-slate-50/70 hover:bg-blue-50/40 transition-colors text-center group"
+                className="p-3 rounded-xl border border-slate-200 hover:border-[#0f2b5b] bg-slate-50/70 hover:bg-white transition-colors text-center group min-h-[76px] flex flex-col items-center justify-center"
               >
-                <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8]">
+                <div className="text-[14px] font-bold text-[#0f2b5b] group-hover:underline">
                   {q.shortLabel}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">{q.labelEnglish}</div>
+                <div className="text-[12px] text-slate-600 mt-0.5">{q.labelEnglish}</div>
                 {q.count > 0 && (
-                  <div className="text-[11px] font-semibold text-[#0f2b5b] tabular-nums mt-1.5">
+                  <span className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums">
                     {q.count} सक्रिय
-                  </div>
+                  </span>
                 )}
               </a>
             ))}
@@ -993,11 +1091,11 @@ export const HomeView: React.FC<Props> = ({
         <section aria-label="Job Alert Channels" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="bg-[#0f2b5b] text-white rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-white">
-                तुरंत सरकारी नौकरी और रिजल्ट अलर्ट पाएं
+              <h2 className="text-[22px] sm:text-[24px] font-bold text-white leading-snug">
+                सरकारी नौकरी और रिजल्ट अलर्ट पाएं
               </h2>
-              <p className="text-xs sm:text-sm text-blue-100 mt-1">
-                आधिकारिक नोटिफिकेशन, एडमिट कार्ड और अंतिम तिथि रिमाइंडर सीधे अपने मोबाइल पर प्राप्त करें।
+              <p className="text-sm text-slate-200 mt-1">
+                आधिकारिक नोटिफिकेशन, एडमिट कार्ड और अंतिम तिथि अपडेट सीधे अपने मोबाइल पर प्राप्त करें।
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1006,10 +1104,10 @@ export const HomeView: React.FC<Props> = ({
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] px-4 py-2 bg-[#15803d] hover:bg-[#166534] text-white rounded-lg text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>WhatsApp चैनल जुड़ें</span>
+                  <span>WhatsApp जुड़ें</span>
                 </a>
               )}
               {telegramUrl && (
@@ -1017,10 +1115,10 @@ export const HomeView: React.FC<Props> = ({
                   href={telegramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[42px] px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] px-4 py-2 bg-white hover:bg-slate-100 text-[#0f2b5b] rounded-lg text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>Telegram चैनल जुड़ें</span>
+                  <span>Telegram जुड़ें</span>
                 </a>
               )}
             </div>
@@ -1034,12 +1132,10 @@ export const HomeView: React.FC<Props> = ({
       <section aria-label="Exam Preparation Resources" className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
           <div className="mb-4">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              परीक्षा तैयारी एवं अभ्यास संसाधन (Exam Preparation Resources)
+            <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+              <span>परीक्षा तैयारी एवं अभ्यास संसाधन</span>
+              <span className="text-[13px] sm:text-sm font-medium text-slate-600">Exam Preparation Resources</span>
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              प्रतियोगी परीक्षाओं के लिए ओएमआर शीट अभ्यास एवं हिंदी-अंग्रेजी टाइपिंग स्पीड टेस्ट प्लेटफॉर्म
-            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1051,11 +1147,11 @@ export const HomeView: React.FC<Props> = ({
                     <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">OMRWallah</h3>
-                    <span className="text-xs text-slate-500">omrwallah.in</span>
+                    <h3 className="text-base font-bold text-[#0f2b5b]">OMRWallah</h3>
+                    <span className="text-[13px] text-slate-600">omrwallah.in</span>
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   MPPSC, MPESB, SSC, Police और अन्य प्रतियोगी परीक्षाओं के लिए ऑनलाइन OMR शीट प्रैक्टिस, प्रिंटेबल OMR शीट्स और समयबद्ध मॉक अभ्यास।
                 </p>
               </div>
@@ -1064,7 +1160,7 @@ export const HomeView: React.FC<Props> = ({
                   href="https://omrwallah.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#1d4ed8] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold transition-colors"
                 >
                   <span>OMR प्रैक्टिस शुरू करें</span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1076,15 +1172,15 @@ export const HomeView: React.FC<Props> = ({
             <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5 mb-2">
-                  <div className="w-10 h-10 rounded-lg bg-[#1d4ed8] text-white flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#0f2b5b] text-white flex items-center justify-center shrink-0">
                     <Keyboard className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">TypingWallah</h3>
-                    <span className="text-xs text-slate-500">typingwallah.co.in</span>
+                    <h3 className="text-base font-bold text-[#0f2b5b]">TypingWallah</h3>
+                    <span className="text-[13px] text-slate-600">typingwallah.co.in</span>
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   CPCT, MP High Court, Group-4 (सहायक ग्रेड-3), स्टेनो और SSC टाइपिंग टेस्ट के लिए हिंदी (Mangal/Kruti Dev) एवं अंग्रेजी टाइपिंग अभ्यास व स्पीड टेस्ट।
                 </p>
               </div>
@@ -1093,7 +1189,7 @@ export const HomeView: React.FC<Props> = ({
                   href="https://typingwallah.co.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold transition-colors"
                 >
                   <span>टाइपिंग टेस्ट अभ्यास करें</span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1111,28 +1207,29 @@ export const HomeView: React.FC<Props> = ({
         <section aria-label="MP Recruitment Guide" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-7 shadow-2xs space-y-5">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                मध्य प्रदेश सरकारी नौकरी एवं भर्ती परीक्षाएं: महत्वपूर्ण मार्गदर्शिका
+              <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                <span>मध्य प्रदेश सरकारी भर्ती मार्गदर्शिका</span>
+                <span className="text-[13px] sm:text-sm font-medium text-slate-600">Candidate Guide</span>
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
-                <strong>MP Exam Updates (mpexamupdates.in)</strong> मध्य प्रदेश एवं केंद्र सरकार की भर्ती परीक्षाओं की तैयारी करने वाले उम्मीदवारों के लिए एक स्वच्छ और सुव्यवस्थित सूचना पोर्टल है। यहाँ MPPSC, MPESB (व्यापम), एमपी पुलिस, MP High Court, NHM MP, शिक्षक भर्ती (TET), रेलवे, SSC तथा बैंकिंग से संबंधित आधिकारिक विज्ञप्तियों, पात्रता मानदंड, महत्वपूर्ण तिथियों, एडमिट कार्ड और परीक्षा परिणामों की अद्यतन जानकारी उपलब्ध कराई जाती है।
+              <p className="text-base text-slate-700 leading-relaxed mt-2 max-w-[70ch]">
+                <strong>MP Exam Updates (mpexamupdates.in)</strong> मध्य प्रदेश एवं केंद्र सरकार की भर्ती परीक्षाओं की तैयारी करने वाले उम्मीदवारों के लिए एक सुव्यवस्थित सूचना पोर्टल है। यहाँ MPPSC, MPESB (व्यापम), एमपी पुलिस, MP High Court, NHM MP, शिक्षक भर्ती (TET), रेलवे, SSC तथा बैंकिंग से संबंधित आधिकारिक विज्ञप्तियों, पात्रता मानदंड, महत्वपूर्ण तिथियों, एडमिट कार्ड और परीक्षा परिणामों की अद्यतन जानकारी उपलब्ध कराई जाती है।
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
+                <h3 className="text-base font-bold text-[#0f2b5b] mb-1.5">
                   MPPSC एवं MPESB (व्यापम) परीक्षाएं
                 </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   राज्य प्रशासनिक सेवा (डिप्टी कलेक्टर, डीएसपी) हेतु MPPSC तथा पुलिस आरक्षक, पटवारी, वनरक्षक, जेल प्रहरी, ग्रुप-2, ग्रुप-4 और शिक्षक पात्रता परीक्षाओं हेतु MPESB द्वारा नियमित भर्ती परीक्षाएं आयोजित की जाती हैं।
                 </p>
               </div>
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
+                <h3 className="text-base font-bold text-[#0f2b5b] mb-1.5">
                   आवेदन से पूर्व ध्यान रखने योग्य बातें
                 </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   किसी भी भर्ती में ऑनलाइन आवेदन करने से पहले जीवित मध्य प्रदेश रोजगार पंजीयन, MPESB प्रोफाइल ई-केवाईसी, शैक्षणिक प्रमाण पत्र एवं आधिकारिक नियमपुस्तिका में दी गई आयु सीमा व अंतिम तिथि की जांच अवश्य करें।
                 </p>
               </div>
@@ -1140,17 +1237,18 @@ export const HomeView: React.FC<Props> = ({
 
             {/* Candidate FAQs */}
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-[#1d4ed8]" aria-hidden="true" />
-                <span>अक्सर पूछे जाने वाले प्रश्न (FAQs)</span>
+              <h3 className="text-base font-bold text-[#0f2b5b] flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-[#0f2b5b]" aria-hidden="true" />
+                <span>अक्सर पूछे जाने वाले प्रश्न</span>
+                <span className="text-[13px] font-medium text-slate-600">FAQs</span>
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {homepageFaqs.map((faq, idx) => (
                   <div key={idx} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/40">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug mb-1.5">
+                    <h4 className="text-sm font-bold text-[#0f2b5b] leading-snug mb-1.5">
                       {faq.question}
                     </h4>
-                    <p className="text-xs text-slate-600 leading-relaxed">{faq.answer}</p>
+                    <p className="text-[13px] text-slate-700 leading-relaxed">{faq.answer}</p>
                   </div>
                 ))}
               </div>

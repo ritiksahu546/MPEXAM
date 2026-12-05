@@ -72,11 +72,11 @@ export const MobileBottomNav: React.FC<Props> = ({
           >
             <div className="relative">
               <Icon
-                className={`w-5 h-5 ${item.isActive ? 'text-[#1d4ed8]' : 'text-slate-500'}`}
+                className={`w-5 h-5 ${item.isActive ? 'text-[#0f2b5b]' : 'text-slate-600'}`}
                 aria-hidden="true"
               />
               {item.badgeCount && item.badgeCount > 0 ? (
-                <span className="absolute -top-1.5 -right-2.5 bg-[#1d4ed8] text-white font-bold tabular-nums text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border border-white">
+                <span className="absolute -top-1.5 -right-2.5 bg-[#15803d] text-white font-bold tabular-nums text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border border-white">
                   {item.badgeCount}
                 </span>
               ) : null}
@@ -105,7 +105,7 @@ export const MobileBottomNav: React.FC<Props> = ({
         }`}
       >
         <Menu
-          className={`w-5 h-5 ${isMenuOpen ? 'text-[#1d4ed8]' : 'text-slate-500'}`}
+          className={`w-5 h-5 ${isMenuOpen ? 'text-[#0f2b5b]' : 'text-slate-600'}`}
           aria-hidden="true"
         />
         <span className="text-[11px] leading-tight mt-0.5 truncate max-w-[64px]">

@@ -144,7 +144,7 @@ export const SearchModal: React.FC<Props> = ({
       >
         {/* Input Bar */}
         <div className="p-3 sm:p-4 border-b border-slate-200 flex items-center gap-2.5 bg-slate-50">
-          <Search className="w-5 h-5 text-[#1d4ed8] shrink-0" aria-hidden="true" />
+          <Search className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
@@ -156,13 +156,13 @@ export const SearchModal: React.FC<Props> = ({
               }
             }}
             placeholder="भर्ती, विभाग, योग्यता, MPPSC, व्यापम या एडमिट कार्ड खोजें..."
-            className="flex-1 bg-transparent text-slate-900 placeholder:text-slate-500 text-sm sm:text-base outline-hidden font-medium min-h-[38px]"
+            className="flex-1 bg-transparent text-slate-900 placeholder:text-slate-500 text-base outline-hidden font-medium min-h-[44px]"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="min-w-[34px] min-h-[34px] flex items-center justify-center hover:bg-slate-200 rounded-lg text-slate-500 hover:text-slate-800 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-slate-200 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer"
               aria-label="Clear search query"
             >
               <X className="w-4 h-4" />
@@ -171,7 +171,7 @@ export const SearchModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] px-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-200/70 hover:bg-slate-200 rounded-lg cursor-pointer"
+            className="min-h-[44px] px-3 text-xs font-bold text-[#0f2b5b] bg-slate-200/80 hover:bg-slate-200 rounded-lg cursor-pointer"
           >
             बंद करें
           </button>
@@ -192,7 +192,7 @@ export const SearchModal: React.FC<Props> = ({
               key={tab.id}
               type="button"
               onClick={() => setSelectedType(tab.id)}
-              className={`min-h-[32px] px-3 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-3 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 selectedType === tab.id
                   ? 'bg-[#0f2b5b] text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'

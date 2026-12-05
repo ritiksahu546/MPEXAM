@@ -1,15 +1,13 @@
 import React from 'react';
 import { SiteSettings, Category, ImportantLink } from '../../types';
 import {
-  ShieldAlert,
   Send,
   MessageCircle,
   Youtube,
   Facebook,
   Mail,
   ExternalLink,
-  ArrowUp,
-  Lock
+  ArrowUp
 } from 'lucide-react';
 import { normalizeCategorySlug } from '../../utils/sitemapGenerator';
 import { isValidExternalUrl } from '../../utils/deadlineStatus';
@@ -27,8 +25,7 @@ export const Footer: React.FC<Props> = ({
   settings,
   categories,
   importantLinks = [],
-  onNavigate,
-  isAdminLoggedIn = false
+  onNavigate
 }) => {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -44,10 +41,10 @@ export const Footer: React.FC<Props> = ({
     seenSlugs.add(slug);
     uniqueCategories.push({ ...cat, slug });
   }
-  const activeCategories = uniqueCategories.slice(0, 8);
+  const activeCategories = uniqueCategories.slice(0, 7);
   const activeLinks = importantLinks
     .filter(l => l.active !== false && isValidExternalUrl(l.url))
-    .slice(0, 6);
+    .slice(0, 5);
 
   const rawTelegram = settings.socialLinks?.telegram || settings.telegramLink;
   const rawWhatsapp = settings.socialLinks?.whatsapp || settings.whatsappLink;
@@ -60,79 +57,60 @@ export const Footer: React.FC<Props> = ({
   const facebookUrl = isValidExternalUrl(rawFacebook) ? rawFacebook : undefined;
 
   return (
-    <footer className="bg-[#0a1b3a] text-slate-300 border-t border-slate-800 pt-10 pb-8 mt-12 text-sm">
+    <footer className="bg-[#0a1b3a] text-slate-300 border-t border-slate-800 pt-10 pb-8 mt-10 text-sm">
       <div className="max-w-7xl mx-auto px-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-8">
-          {/* Column 1: Portal Overview */}
-          <div className="space-y-3.5">
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('home');
-              }}
-              className="inline-flex items-center gap-2.5"
-            >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 items-start mb-8">
+          {/* Column 1: Portal Overview (top-aligned heading matching sibling columns) */}
+          <div className="space-y-3">
+            <h3 className="text-white font-bold text-sm mb-3 pb-2 border-b border-slate-800 flex items-center gap-2">
               {settings.logoUrl || settings.logo ? (
                 <img
                   src={settings.logoUrl || settings.logo}
                   alt={settings.siteName || 'MP Exam Updates'}
-                  width={130}
-                  height={36}
+                  width={24}
+                  height={24}
                   loading="lazy"
                   decoding="async"
-                  className="h-9 w-auto max-w-[130px] object-contain rounded-lg"
+                  className="h-5 w-auto object-contain rounded"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-lg bg-[#1d4ed8] text-white flex items-center justify-center font-extrabold text-base">
+                <span className="w-6 h-6 rounded bg-[#163a75] text-white inline-flex items-center justify-center font-extrabold text-[11px] shrink-0">
                   {(settings.siteName || 'MP').slice(0, 2).toUpperCase()}
-                </div>
+                </span>
               )}
-              <div>
-                <span className="block text-base font-extrabold text-white tracking-tight">
-                  {settings.siteName || 'MP Exam Updates'}
-                </span>
-                <span className="block text-xs text-slate-400">
-                  {settings.siteTagline || 'मध्य प्रदेश भर्ती एवं परीक्षा पोर्टल'}
-                </span>
-              </div>
-            </a>
+              <span>{settings.siteName || 'MP Exam Updates'}</span>
+            </h3>
 
-            <p className="text-xs text-slate-400 leading-relaxed">
-              {settings.siteDescription ||
-                settings.description ||
-                'मध्य प्रदेश एवं केंद्र सरकार की नवीनतम सरकारी नौकरियां, एडमिट कार्ड, परीक्षा परिणाम, उत्तर कुंजी और सिलेबस की सटीक व समयबद्ध जानकारी।'}
+            <p className="text-[13px] text-slate-300 leading-relaxed">
+              मध्य प्रदेश व केंद्र सरकार की भर्तियों, एडमिट कार्ड, रिजल्ट और परीक्षा कैलेंडर का विश्वसनीय पोर्टल।
             </p>
 
             {/* Quick Section Links */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs text-slate-300">
-              <a href="/jobs" onClick={(e) => { e.preventDefault(); onNavigate('jobs'); }} className="hover:text-white hover:underline">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13px] text-slate-200">
+              <a href="/jobs" onClick={(e) => { e.preventDefault(); onNavigate('jobs'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
                 लेटेस्ट जॉब्स
               </a>
-              <a href="/admit-cards" onClick={(e) => { e.preventDefault(); onNavigate('admit-cards'); }} className="hover:text-white hover:underline">
+              <a href="/admit-cards" onClick={(e) => { e.preventDefault(); onNavigate('admit-cards'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
                 एडमिट कार्ड
               </a>
-              <a href="/results" onClick={(e) => { e.preventDefault(); onNavigate('results'); }} className="hover:text-white hover:underline">
+              <a href="/results" onClick={(e) => { e.preventDefault(); onNavigate('results'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
                 रिजल्ट
               </a>
-              <a href="/answer-keys" onClick={(e) => { e.preventDefault(); onNavigate('answer-keys'); }} className="hover:text-white hover:underline">
+              <a href="/answer-keys" onClick={(e) => { e.preventDefault(); onNavigate('answer-keys'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
                 उत्तर कुंजी
-              </a>
-              <a href="/admissions" onClick={(e) => { e.preventDefault(); onNavigate('admissions'); }} className="hover:text-white hover:underline">
-                एडमिशन
               </a>
             </div>
 
             {/* Social Links — Rendered Only If Configured */}
             {(telegramUrl || whatsappUrl || youtubeUrl || facebookUrl || settings.contactEmail) && (
-              <div className="flex items-center gap-2.5 pt-2">
+              <div className="flex items-center gap-2 pt-2">
                 {telegramUrl && (
                   <a
                     href={telegramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-[#163a75] text-slate-200 hover:text-white flex items-center justify-center transition-colors"
                     aria-label="Telegram Channel"
                   >
                     <Send className="w-4 h-4" />
@@ -143,7 +121,7 @@ export const Footer: React.FC<Props> = ({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-[#15803d] text-slate-200 hover:text-white flex items-center justify-center transition-colors"
                     aria-label="WhatsApp Channel"
                   >
                     <MessageCircle className="w-4 h-4" />
@@ -154,7 +132,7 @@ export const Footer: React.FC<Props> = ({
                     href={youtubeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-[#163a75] text-slate-200 hover:text-white flex items-center justify-center transition-colors"
                     aria-label="YouTube Channel"
                   >
                     <Youtube className="w-4 h-4" />
@@ -165,7 +143,7 @@ export const Footer: React.FC<Props> = ({
                     href={facebookUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-[#163a75] text-slate-200 hover:text-white flex items-center justify-center transition-colors"
                     aria-label="Facebook Page"
                   >
                     <Facebook className="w-4 h-4" />
@@ -174,7 +152,7 @@ export const Footer: React.FC<Props> = ({
                 {settings.contactEmail && (
                   <a
                     href={`mailto:${settings.contactEmail}`}
-                    className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
                     aria-label="Email Support"
                   >
                     <Mail className="w-4 h-4" />
@@ -186,10 +164,10 @@ export const Footer: React.FC<Props> = ({
 
           {/* Column 2: Popular Categories */}
           <div>
-            <h4 className="text-white font-bold text-sm uppercase tracking-wide mb-3 pb-2 border-b border-slate-800">
+            <h3 className="text-white font-bold text-sm mb-3 pb-2 border-b border-slate-800">
               प्रमुख श्रेणियां
-            </h4>
-            <ul className="space-y-2 text-xs text-slate-400">
+            </h3>
+            <ul className="space-y-1.5 text-[13px] text-slate-300">
               {activeCategories.map((cat) => (
                 <li key={cat.slug}>
                   <a
@@ -199,7 +177,7 @@ export const Footer: React.FC<Props> = ({
                       trackCategoryClick(cat.slug, cat.nameHindi || cat.nameEnglish, 'footer_nav');
                       onNavigate(`category/${cat.slug}`);
                     }}
-                    className="hover:text-white transition-colors inline-block py-0.5"
+                    className="hover:text-white transition-colors inline-block py-1"
                   >
                     {cat.nameHindi || cat.nameEnglish}
                   </a>
@@ -212,7 +190,7 @@ export const Footer: React.FC<Props> = ({
                     e.preventDefault();
                     onNavigate('categories');
                   }}
-                  className="text-blue-300 hover:text-white font-semibold transition-colors inline-block py-0.5"
+                  className="text-white hover:text-blue-200 font-semibold underline decoration-slate-500 hover:decoration-white transition-colors inline-block py-1"
                 >
                   सभी श्रेणियां देखें →
                 </a>
@@ -222,19 +200,19 @@ export const Footer: React.FC<Props> = ({
 
           {/* Column 3: Exam Preparation Resources & Official Portals */}
           <div>
-            <h4 className="text-white font-bold text-sm uppercase tracking-wide mb-3 pb-2 border-b border-slate-800">
-              अभ्यास एवं महत्वपूर्ण पोर्टल
-            </h4>
-            <ul className="space-y-2 text-xs text-slate-400">
+            <h3 className="text-white font-bold text-sm mb-3 pb-2 border-b border-slate-800">
+              अभ्यास एवं आधिकारिक पोर्टल
+            </h3>
+            <ul className="space-y-1.5 text-[13px] text-slate-300">
               <li>
                 <a
                   href="https://omrwallah.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-white flex items-center justify-between gap-2 py-0.5 transition-colors"
+                  className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                 >
-                  <span className="truncate font-medium text-slate-200">OMRWallah — OMR Sheet Practice</span>
-                  <ExternalLink className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                  <span className="truncate font-medium text-white">OMRWallah — OMR Practice</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                 </a>
               </li>
               <li>
@@ -242,10 +220,10 @@ export const Footer: React.FC<Props> = ({
                   href="https://typingwallah.co.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-white flex items-center justify-between gap-2 py-0.5 transition-colors"
+                  className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                 >
-                  <span className="truncate font-medium text-slate-200">TypingWallah — Typing Practice</span>
-                  <ExternalLink className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                  <span className="truncate font-medium text-white">TypingWallah — Typing Test</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                 </a>
               </li>
               {(activeLinks.length > 0
@@ -263,54 +241,54 @@ export const Footer: React.FC<Props> = ({
                     href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-white flex items-center justify-between gap-2 py-0.5 transition-colors"
+                    className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                   >
                     <span className="truncate">{link.title}</span>
-                    <ExternalLink className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                   </a>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Column 4: Policies & Secondary Links */}
+          {/* Column 4: Policies & Legal (No public Admin Panel link) */}
           <div>
-            <h4 className="text-white font-bold text-sm uppercase tracking-wide mb-3 pb-2 border-b border-slate-800">
+            <h3 className="text-white font-bold text-sm mb-3 pb-2 border-b border-slate-800">
               सूचना एवं नीतियां
-            </h4>
-            <ul className="space-y-2 text-xs text-slate-400">
+            </h3>
+            <ul className="space-y-1.5 text-[13px] text-slate-300">
               <li>
-                <a href="/about" onClick={(e) => { e.preventDefault(); onNavigate('about'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/about" onClick={(e) => { e.preventDefault(); onNavigate('about'); }} className="hover:text-white py-1 inline-block">
                   हमारे बारे में (About Us)
                 </a>
               </li>
               <li>
-                <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigate('contact'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigate('contact'); }} className="hover:text-white py-1 inline-block">
                   संपर्क करें (Contact Us)
                 </a>
               </li>
               <li>
-                <a href="/privacy-policy" onClick={(e) => { e.preventDefault(); onNavigate('privacy-policy'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/privacy-policy" onClick={(e) => { e.preventDefault(); onNavigate('privacy-policy'); }} className="hover:text-white py-1 inline-block">
                   गोपनीयता नीति (Privacy Policy)
                 </a>
               </li>
               <li>
-                <a href="/terms-and-conditions" onClick={(e) => { e.preventDefault(); onNavigate('terms-and-conditions'); }} className="hover:text-white py-0.5 inline-block">
-                  नियम व शर्तें (Terms &amp; Conditions)
+                <a href="/terms-and-conditions" onClick={(e) => { e.preventDefault(); onNavigate('terms-and-conditions'); }} className="hover:text-white py-1 inline-block">
+                  नियम व शर्तें (Terms)
                 </a>
               </li>
               <li>
-                <a href="/disclaimer" onClick={(e) => { e.preventDefault(); onNavigate('disclaimer'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/disclaimer" onClick={(e) => { e.preventDefault(); onNavigate('disclaimer'); }} className="hover:text-white py-1 inline-block">
                   अस्वीकरण (Disclaimer)
                 </a>
               </li>
               <li>
-                <a href="/advertisement" onClick={(e) => { e.preventDefault(); onNavigate('advertisement'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/advertisement" onClick={(e) => { e.preventDefault(); onNavigate('advertisement'); }} className="hover:text-white py-1 inline-block">
                   विज्ञापन नीति (Advertisement)
                 </a>
               </li>
               <li>
-                <a href="/sitemap" onClick={(e) => { e.preventDefault(); onNavigate('sitemap'); }} className="hover:text-white py-0.5 inline-block">
+                <a href="/sitemap" onClick={(e) => { e.preventDefault(); onNavigate('sitemap'); }} className="hover:text-white py-1 inline-block">
                   साइटमैप (Sitemap)
                 </a>
               </li>
@@ -318,51 +296,36 @@ export const Footer: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => openCookiePreferences()}
-                  className="hover:text-white text-left py-0.5 cursor-pointer transition-colors"
+                  className="hover:text-white text-left py-1 cursor-pointer transition-colors"
                 >
-                  कुकी सेटिंग्स (Cookie Preferences)
+                  कुकी सेटिंग्स (Cookie Settings)
                 </button>
-              </li>
-              <li className="pt-1 border-t border-slate-800/80">
-                <a
-                  href="/admin"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('admin');
-                  }}
-                  className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white py-0.5 transition-colors"
-                >
-                  <Lock className="w-3 h-3" aria-hidden="true" />
-                  <span>{isAdminLoggedIn ? 'एडमिन डैशबोर्ड (Admin Panel)' : 'एडमिन लॉगिन (Admin Login)'}</span>
-                </a>
               </li>
             </ul>
           </div>
         </div>
 
-        {/* Independent Portal Disclaimer */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-400 mb-6 flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="leading-relaxed">
-            <strong className="text-slate-200">अस्वीकरण (Disclaimer):</strong> mpexamupdates.in एक स्वतंत्र शैक्षणिक एवं सूचना पोर्टल है और किसी भी सरकारी विभाग, आयोग या संस्था से संबद्ध नहीं है। सभी तिथियां, शुल्क एवं पात्रता की पुष्टि आवेदन करने से पहले संबंधित विभाग की आधिकारिक वेबसाइट एवं विज्ञापन से अवश्य करें।
+        {/* Small-Print Disclaimer & Copyright */}
+        <div className="pt-5 border-t border-slate-800 space-y-3">
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <span className="font-semibold text-slate-300">अस्वीकरण:</span> mpexamupdates.in एक स्वतंत्र सूचना पोर्टल है और किसी भी सरकारी विभाग या आयोग से संबद्ध नहीं है। आवेदन से पूर्व सभी तिथियों, शुल्क एवं पात्रता की पुष्टि संबंधित विभाग की आधिकारिक वेबसाइट से अवश्य करें।
           </p>
-        </div>
 
-        {/* Bottom Copyright & Back to Top */}
-        <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-          <div>
-            {settings.copyrightText || settings.footerText || (
-              <>© {new Date().getFullYear()} {settings.siteName || 'MP Exam Updates'}. सर्वाधिकार सुरक्षित।</>
-            )}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400 pt-1">
+            <div>
+              {settings.copyrightText || settings.footerText || (
+                <>© {new Date().getFullYear()} {settings.siteName || 'MP Exam Updates'}. सर्वाधिकार सुरक्षित।</>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={scrollToTop}
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-slate-200 hover:text-white transition-colors cursor-pointer px-3 rounded-lg"
+            >
+              <span>शीर्ष पर जाएं</span>
+              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={scrollToTop}
-            className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors cursor-pointer py-1 px-2 rounded"
-          >
-            <span>शीर्ष पर जाएं</span>
-            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
         </div>
       </div>
     </footer>
