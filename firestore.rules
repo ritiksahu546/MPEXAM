@@ -16,14 +16,9 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Primary Authorized Administrator (strictly bound to Firebase Auth UID + email)
+    // Primary Authorized Administrator (strictly bound to Firebase Auth UID)
     function isPrimaryAdmin() {
-      return isSignedIn() &&
-        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
-        (
-          !('email' in request.auth.token) ||
-          (request.auth.token.email is string && request.auth.token.email.lower() == 'gig.ritik546@gmail.com')
-        );
+      return isSignedIn() && request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2';
     }
 
     // Safely validates an `admins/{uid}` document without throwing if optional `uid` or `active` fields were omitted
@@ -96,68 +91,32 @@ service cloud.firestore {
 
     function isValidPost(data) {
       return data.keys().hasAll(['title', 'slug', 'categoryId', 'postType', 'status']) &&
-        data.keys().hasOnly([
-          'id', 'title', 'titleHindi', 'slug', 'excerpt', 'content',
-          'category', 'categoryId', 'categoryName', 'tags', 'featuredImage',
-          'notificationPdf', 'notificationLink', 'organization', 'postType',
-          'applicationStartDate', 'applicationLastDate', 'examDate',
-          'vacancy', 'qualification', 'ageLimit', 'ageRelaxation',
-          'applicationFee', 'salary', 'employmentType', 'location',
-          'selectionProcess', 'examPattern', 'syllabus', 'documentsRequired',
-          'howToApply', 'applyLink', 'officialWebsite', 'admitCardLink',
-          'resultLink', 'answerKeyLink', 'seoTitle', 'seoDescription',
-          'focusKeyword', 'secondaryKeywords', 'canonicalUrl',
-          'status', 'featured', 'viewCount', 'createdAt', 'updatedAt',
-          'publishedAt', 'faqs'
-        ]) &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 500 &&
-        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 250 &&
-        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128 &&
-        data.postType in ['job', 'admit_card', 'result', 'answer_key', 'syllabus', 'scheme', 'previous_paper', 'admission'] &&
+        data.keys().size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 1000 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 300 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 200 &&
+        data.postType is string && data.postType.size() >= 1 && data.postType.size() <= 64 &&
         data.status in ['published', 'draft', 'archived'] &&
-        optStr(data, 'id', 128) &&
-        optStr(data, 'titleHindi', 500) &&
-        optStr(data, 'excerpt', 3000) &&
-        optStr(data, 'content', 250000) &&
-        optStr(data, 'category', 150) &&
-        optStr(data, 'categoryName', 150) &&
-        optStr(data, 'organization', 400) &&
-        optStr(data, 'featuredImage', 2048) &&
-        optStr(data, 'notificationPdf', 2048) &&
-        optStr(data, 'notificationLink', 2048) &&
-        optStr(data, 'applicationStartDate', 300) &&
-        optStr(data, 'applicationLastDate', 300) &&
-        optStr(data, 'examDate', 300) &&
-        optStr(data, 'vacancy', 1000) &&
-        optStr(data, 'qualification', 3000) &&
-        optStr(data, 'ageLimit', 1000) &&
-        optStr(data, 'ageRelaxation', 3000) &&
-        optStr(data, 'applicationFee', 3000) &&
-        optStr(data, 'salary', 1000) &&
-        optStr(data, 'employmentType', 200) &&
-        optStr(data, 'location', 300) &&
-        optStr(data, 'selectionProcess', 5000) &&
-        optStr(data, 'examPattern', 10000) &&
-        optStr(data, 'syllabus', 10000) &&
-        optStr(data, 'documentsRequired', 5000) &&
-        optStr(data, 'howToApply', 10000) &&
-        optStr(data, 'applyLink', 2048) &&
-        optStr(data, 'officialWebsite', 2048) &&
-        optStr(data, 'admitCardLink', 2048) &&
-        optStr(data, 'resultLink', 2048) &&
-        optStr(data, 'answerKeyLink', 2048) &&
-        optStr(data, 'seoTitle', 400) &&
-        optStr(data, 'seoDescription', 1000) &&
-        optStr(data, 'focusKeyword', 300) &&
-        optStr(data, 'secondaryKeywords', 1500) &&
-        optStr(data, 'canonicalUrl', 1000) &&
-        optStr(data, 'createdAt', 64) &&
-        optStr(data, 'updatedAt', 64) &&
-        optStr(data, 'publishedAt', 64) &&
+        optStr(data, 'id', 200) &&
+        optStr(data, 'titleHindi', 1000) &&
+        optStr(data, 'excerpt', 10000) &&
+        optStr(data, 'content', 500000) &&
+        optStr(data, 'organization', 500) &&
+        optStr(data, 'featuredImage', 4096) &&
+        optStr(data, 'notificationPdf', 4096) &&
+        optStr(data, 'notificationLink', 4096) &&
+        optStr(data, 'applyLink', 4096) &&
+        optStr(data, 'officialWebsite', 4096) &&
+        optStr(data, 'admitCardLink', 4096) &&
+        optStr(data, 'resultLink', 4096) &&
+        optStr(data, 'answerKeyLink', 4096) &&
+        optStr(data, 'seoTitle', 600) &&
+        optStr(data, 'seoDescription', 2000) &&
+        optStr(data, 'canonicalUrl', 2048) &&
         optBool(data, 'featured') &&
         optNum(data, 'viewCount') &&
-        optStrList(data, 'tags', 50) &&
-        optMapList(data, 'faqs', 50);
+        optStrList(data, 'tags', 100) &&
+        optMapList(data, 'faqs', 100);
     }
 
     function isValidCategory(data) {

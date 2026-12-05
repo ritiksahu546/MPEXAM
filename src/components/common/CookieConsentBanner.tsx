@@ -63,7 +63,7 @@ export const CookieConsentBanner: React.FC<Props> = ({ currentRoute, onNavigate 
     <aside
       role="dialog"
       aria-label="Cookie and Analytics Consent"
-      className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-4 md:max-w-md z-40 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 animate-fade-in"
+      className="fixed bottom-20 md:bottom-4 left-3 right-3 md:left-auto md:right-4 md:max-w-md z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-4"
     >
       <div className="flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-100">

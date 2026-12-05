@@ -98,8 +98,11 @@ export const PostFormModal: React.FC<Props> = ({
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
+  const initialSnapshotRef = React.useRef<string>(JSON.stringify(formData));
 
   // Manage loaded categories and loading state
   const [activeCategories, setActiveCategories] = useState<Category[]>(categories || []);
@@ -246,9 +249,22 @@ export const PostFormModal: React.FC<Props> = ({
     }));
   };
 
+  const handleSafeClose = () => {
+    if (isSubmitting) return;
+    const isDirty = JSON.stringify(formData) !== initialSnapshotRef.current;
+    if (isDirty && !showDiscardConfirm) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
+
   const handleSubmit = async (targetStatus?: 'draft' | 'published') => {
+    if (isSubmitting) return;
+    setSubmitError('');
+
     if (!formData.title.trim()) {
-      alert('कृपया पोस्ट का मुख्य शीर्षक (Title) दर्ज करें!');
+      setSubmitError('कृपया पोस्ट का मुख्य शीर्षक (Title) दर्ज करें।');
       setActiveSubTab('basic');
       return;
     }
@@ -268,7 +284,14 @@ export const PostFormModal: React.FC<Props> = ({
       await onSave(toSave);
       onClose();
     } catch (err: any) {
-      alert('सेव करने में त्रुटि: ' + (err.message || String(err)));
+      const rawMsg = err?.message || String(err);
+      if (rawMsg.toLowerCase().includes('permission') || err?.code === 'permission-denied') {
+        setSubmitError(
+          'Firestore अनुमति त्रुटि (Missing or insufficient permissions): कृपया सुनिश्चित करें कि Firebase Console (प्रोजेक्ट: mpexam2-c4af5) में नवीनतम firestore.rules प्रकाशित (Publish) किए गए हैं और आप अधिकृत एडमिन खाते से लॉग इन हैं। आपका फॉर्म डेटा सुरक्षित है।'
+        );
+      } else {
+        setSubmitError('सेव करने में त्रुटि: ' + rawMsg);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -279,39 +302,90 @@ export const PostFormModal: React.FC<Props> = ({
       <div className="bg-white rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto">
         
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-blue-600 rounded-lg text-white">
+        <div className="px-4 sm:px-5 py-3.5 bg-[#0f2b5b] text-white flex items-center justify-between border-b border-[#163a75] shrink-0 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 bg-[#1d4ed8] rounded-lg text-white shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="font-bold text-sm sm:text-base leading-snug">
+            <div className="min-w-0">
+              <h2 className="font-bold text-sm sm:text-base leading-snug truncate">
                 {isEditing ? 'विज्ञप्ति संपादित करें (Edit Post)' : 'नई विज्ञप्ति जोड़ें (Create New Post)'}
               </h2>
-              <p className="text-[11px] text-slate-400">
-                {formData.status === 'published' ? '🟢 स्थिति: प्रकाशित (Published)' : '🟡 स्थिति: ड्राफ्ट (Draft)'}
+              <p className="text-[11px] text-blue-200">
+                {formData.status === 'published' ? 'स्थिति: प्रकाशित (Published)' : 'स्थिति: ड्राफ्ट (Draft)'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsPreviewOpen(true)}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-blue-300 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-700"
+              className="px-3 py-1.5 bg-[#163a75] hover:bg-[#1e4b94] text-blue-100 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors border border-blue-400/20 cursor-pointer"
             >
               <Eye className="w-4 h-4" />
               <span className="hidden sm:inline">लाइव प्रीव्यू</span>
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="p-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors"
+              onClick={handleSafeClose}
+              aria-label="Close modal"
+              className="p-1.5 hover:bg-[#163a75] text-blue-200 hover:text-white rounded-lg transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
+
+        {/* Inline Error Alert Banner (Preserves all form inputs) */}
+        {submitError && (
+          <div
+            role="alert"
+            className="mx-4 sm:mx-5 mt-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs sm:text-sm flex items-start justify-between gap-3 shrink-0"
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="leading-relaxed break-words">{submitError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubmitError('')}
+              aria-label="Dismiss error"
+              className="text-red-500 hover:text-red-800 p-0.5 shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Inline Unsaved Changes Warning */}
+        {showDiscardConfirm && (
+          <div
+            role="alertdialog"
+            aria-label="Unsaved changes confirmation"
+            className="mx-4 sm:mx-5 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0"
+          >
+            <span className="font-semibold">
+              आपके पास सहेजे न गए परिवर्तन हैं। क्या आप बिना सेव किए बंद करना चाहते हैं?
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1 bg-red-700 hover:bg-red-800 text-white rounded-lg font-semibold cursor-pointer"
+              >
+                हाँ, बंद करें
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="px-3 py-1 bg-white text-slate-700 border border-slate-300 rounded-lg font-semibold cursor-pointer"
+              >
+                संपादन जारी रखें
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Sub Navigation Tabs */}
         <div className="flex items-center gap-1 px-4 py-2 bg-slate-100 border-b border-slate-200 text-xs font-medium overflow-x-auto shrink-0">
@@ -1166,33 +1240,34 @@ export const PostFormModal: React.FC<Props> = ({
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+            disabled={isSubmitting}
+            onClick={handleSafeClose}
+            className="min-h-[40px] px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
           >
             रद्द करें (Cancel)
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => handleSubmit('draft')}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs shadow-xs transition-all disabled:opacity-50"
+              className="min-h-[40px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all disabled:opacity-50 cursor-pointer"
             >
-              ड्राफ्ट सहेजें (Save Draft)
+              {isSubmitting ? 'सहेजा जा रहा है...' : 'ड्राफ्ट सहेजें (Save Draft)'}
             </button>
 
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => handleSubmit('published')}
-              className="px-5 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[40px] px-5 py-2 bg-[#0f2b5b] hover:bg-[#1d4ed8] text-white font-bold rounded-xl text-xs shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              <span>{isEditing ? 'अपडेट एवं प्रकाशित करें' : 'प्रकाशित करें (Publish)'}</span>
+              <span>{isSubmitting ? 'सहेजा जा रहा है...' : isEditing ? 'अपडेट एवं प्रकाशित करें' : 'प्रकाशित करें (Publish)'}</span>
             </button>
           </div>
         </div>

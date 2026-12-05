@@ -3,7 +3,9 @@ import { Post, Category, AdSlotConfig } from '../../types';
 import { JobCard } from '../cards/JobCard';
 import { AdSlot } from '../common/AdSlot';
 import { SEOHead } from '../common/SEOHead';
-import { Bookmark, Trash2, ArrowRight, Briefcase, Search, Sparkles } from 'lucide-react';
+import { Breadcrumbs } from '../common/Breadcrumbs';
+import { findAdSlot } from '../../utils/adSlots';
+import { Bookmark, Trash2, Briefcase, FileText } from 'lucide-react';
 import { getSavedJobIds, clearAllSavedJobs, BOOKMARKS_EVENT } from '../../utils/bookmarks';
 import { trackJobBookmark } from '../../utils/analytics';
 
@@ -17,23 +19,19 @@ interface Props {
 
 export const SavedJobsView: React.FC<Props> = ({
   posts,
-  categories,
   adSlots,
   onNavigate,
   onSelectPost
 }) => {
   const [savedIds, setSavedIds] = useState<string[]>(() => getSavedJobIds());
+  const [confirmClear, setConfirmClear] = useState<boolean>(false);
 
   useEffect(() => {
-    const handleUpdate = () => {
-      setSavedIds(getSavedJobIds());
-    };
-
+    const handleUpdate = () => setSavedIds(getSavedJobIds());
     window.addEventListener(BOOKMARKS_EVENT, handleUpdate);
     return () => window.removeEventListener(BOOKMARKS_EVENT, handleUpdate);
   }, []);
 
-  // Filter posts that match any saved ID or Slug
   const savedPosts = posts.filter(post => {
     const id = post.id?.trim().toLowerCase();
     const slug = post.slug?.trim().toLowerCase();
@@ -43,19 +41,18 @@ export const SavedJobsView: React.FC<Props> = ({
     });
   });
 
-  const handleClearAll = () => {
-    if (window.confirm('क्या आप सभी सुरक्षित की गई नौकरियों को सूची से हटाना चाहते हैं?')) {
-      const removedCount = savedPosts.length;
-      clearAllSavedJobs();
-      setSavedIds([]);
-      trackJobBookmark('clear_all', 'saved_jobs_page', undefined, removedCount);
-    }
+  const handleConfirmClearAll = () => {
+    const removedCount = savedPosts.length;
+    clearAllSavedJobs();
+    setSavedIds([]);
+    setConfirmClear(false);
+    trackJobBookmark('clear_all', 'saved_jobs_page', undefined, removedCount);
   };
 
-  const getAd = (slotKey: string) => adSlots.find(s => s.slotKey === slotKey && s.active);
+  const getAd = (slotKey: string) => findAdSlot(adSlots, slotKey);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-3 sm:px-4">
+    <div className="space-y-5 max-w-7xl mx-auto px-3 sm:px-4">
       <SEOHead
         title="मेरी सुरक्षित नौकरियां एवं परीक्षा अपडेट (Saved Jobs)"
         description="आपके द्वारा बुकमार्क की गई सभी मध्य प्रदेश सरकारी भर्तियां, एडमिट कार्ड एवं परीक्षा अपडेट।"
@@ -63,101 +60,102 @@ export const SavedJobsView: React.FC<Props> = ({
         noindex={true}
       />
 
-      {/* Top Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500">
-        <button
-          onClick={() => onNavigate('home')}
-          className="hover:text-blue-700 hover:underline cursor-pointer"
-        >
-          होम
-        </button>
-        <span>/</span>
-        <span className="font-semibold text-slate-800">सुरक्षित नौकरियां (Saved Jobs)</span>
-      </nav>
+      <Breadcrumbs items={[{ label: 'सुरक्षित नौकरियां (Saved Jobs)' }]} onNavigate={onNavigate} />
 
       {/* Page Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold shadow-2xs shrink-0">
-            <Bookmark className="w-6 h-6 text-amber-600 fill-amber-600" />
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#0f2b5b] flex items-center justify-center shrink-0">
+            <Bookmark className="w-5 h-5 fill-[#1d4ed8] text-[#1d4ed8]" aria-hidden="true" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
-                सुरक्षित नौकरियां एवं अपडेट
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">
+                सुरक्षित नौकरियां (Saved Jobs)
               </h1>
-              <span className="bg-amber-100 text-amber-800 font-extrabold text-xs px-2.5 py-0.5 rounded-full border border-amber-200">
+              <span className="text-xs font-bold tabular-nums text-[#0f2b5b] bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                 {savedPosts.length}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              आपके द्वारा बुकमार्क की गई सभी महत्वपूर्ण सरकारी भर्तियां और आगामी परीक्षाएं
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              आपके द्वारा बुकमार्क की गई सभी सरकारी भर्तियां और परीक्षा अपडेट
             </p>
           </div>
         </div>
 
-        {savedPosts.length > 0 && (
+        {savedPosts.length > 0 && !confirmClear && (
           <button
             type="button"
-            onClick={handleClearAll}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors cursor-pointer shrink-0"
+            onClick={() => setConfirmClear(true)}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer shrink-0"
           >
-            <Trash2 className="w-4 h-4" />
-            <span>सभी हटाएं (Clear All)</span>
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            <span>सभी हटाएं</span>
           </button>
+        )}
+
+        {confirmClear && (
+          <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs">
+            <span className="font-semibold text-red-900">सभी सेव पोस्ट हटाएं?</span>
+            <button
+              type="button"
+              onClick={handleConfirmClearAll}
+              className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded font-semibold cursor-pointer"
+            >
+              हाँ, हटाएं
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClear(false)}
+              className="px-2.5 py-1 bg-white text-slate-700 border border-slate-200 rounded font-semibold cursor-pointer"
+            >
+              रद्द करें
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Top Content Ad */}
       <AdSlot slot={getAd('top_content_ad') || getAd('header_ad')} />
 
-      {/* Content Section */}
       {savedPosts.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {savedPosts.map(post => (
-            <JobCard
-              key={post.id}
-              post={post}
-              onSelect={onSelectPost}
-            />
+            <JobCard key={post.id} post={post} onSelect={onSelectPost} />
           ))}
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center max-w-2xl mx-auto shadow-xs space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-            <Bookmark className="w-8 h-8" />
+        <div className="bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center max-w-2xl mx-auto shadow-2xs space-y-4">
+          <div className="w-14 h-14 rounded-xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
+            <Bookmark className="w-7 h-7" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-800">
-              कोई सुरक्षित नौकरी नहीं मिली
-            </h2>
+            <h2 className="text-lg font-bold text-slate-900">कोई सुरक्षित नौकरी नहीं मिली</h2>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1.5">
-              आपने अभी तक किसी भर्ती या परीक्षा को सेव नहीं किया है। किसी भी कार्ड या पोस्ट विवरण पर दिए गए बुकमार्क आइकन पर क्लिक कर आप उसे बाद में पढ़ने के लिए सुरक्षित कर सकते हैं।
+              किसी भी भर्ती कार्ड या विवरण पृष्ठ पर बुकमार्क आइकन पर क्लिक करके आप उसे बाद में पढ़ने के लिए सुरक्षित कर सकते हैं।
             </p>
           </div>
 
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={() => onNavigate('jobs')}
-              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
+              className="min-h-[42px] px-5 py-2 bg-[#0f2b5b] hover:bg-[#1d4ed8] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
             >
-              <Briefcase className="w-4 h-4" />
+              <Briefcase className="w-4 h-4" aria-hidden="true" />
               <span>नवीनतम नौकरियां देखें</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('admit-cards')}
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-amber-600" />
+              <FileText className="w-4 h-4 text-[#1d4ed8]" aria-hidden="true" />
               <span>एडमिट कार्ड देखें</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Bottom Ad */}
       <AdSlot slot={getAd('footer_ad') || getAd('between_posts')} />
     </div>
   );

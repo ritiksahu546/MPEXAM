@@ -6,12 +6,7 @@ service firebase.storage {
     }
 
     function isPrimaryAdmin() {
-      return isSignedIn() &&
-        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
-        (
-          !('email' in request.auth.token) ||
-          (request.auth.token.email is string && request.auth.token.email.lower() == 'gig.ritik546@gmail.com')
-        );
+      return isSignedIn() && request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2';
     }
 
     function isActiveAdminRecord(adminData) {

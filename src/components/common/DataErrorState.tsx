@@ -22,11 +22,12 @@ export const DataErrorState: React.FC<Props> = ({
         {message}
       </p>
       <button
+        type="button"
         onClick={onRetry}
-        className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white rounded-xl font-bold text-sm transition-colors shadow-sm cursor-pointer"
+        className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 bg-[#0f2b5b] hover:bg-[#1d4ed8] text-white rounded-lg font-semibold text-sm transition-colors cursor-pointer"
       >
-        <RefreshCw className="w-4 h-4" />
-        <span>पुनः प्रयास करें (Refresh / Retry)</span>
+        <RefreshCw className="w-4 h-4" aria-hidden="true" />
+        <span>पुनः प्रयास करें (Retry)</span>
       </button>
     </div>
   );

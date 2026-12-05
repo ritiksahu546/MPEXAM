@@ -1,40 +1,103 @@
 @import "tailwindcss";
 
+@theme {
+  --color-navy-950: #0a1b3a;
+  --color-navy-900: #0f2b5b;
+  --color-navy-800: #163a75;
+  --color-navy-700: #1e4b94;
+  --color-royal-700: #1d4ed8;
+  --color-royal-600: #2563eb;
+  --color-royal-50: #eff6ff;
+}
+
 @layer base {
-  html, body {
+  html {
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
   }
+
   body {
-    font-family: 'Mukta', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    color: #1e293b;
+    max-width: 100%;
+    overflow-x: clip;
+    font-family: 'Mukta', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #0f172a;
     background-color: #f8fafc;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.01em;
+    color: #0f172a;
+  }
+
+  button, a, select, input, textarea {
+    touch-action: manipulation;
   }
 }
 
-/* Custom styles for tables, scrollbars, and print */
+/* Tabular numbers for dates, vacancies, and counts */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe area padding for mobile fixed navigation */
+.safe-area-pb {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+/* Sticky header anchor offset */
+.anchor-offset {
+  scroll-margin-top: 6rem;
+}
+
+/* Clean hidden scrollbar utility for horizontal nav chips */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Responsive table wrapper */
 .table-responsive {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Clear focus styles */
+/* High-contrast accessible focus ring (WCAG 2.2 AA) */
 :focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid #1d4ed8;
   outline-offset: 2px;
+  border-radius: 0.25rem;
 }
 
-/* Clean Print Stylesheet for candidates printing job notifications */
+/* Respect user reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean Print Stylesheet for candidates printing recruitment notifications */
 @media print {
-  header, 
-  footer, 
-  nav, 
-  .no-print, 
-  [role="navigation"], 
-  aside, 
-  button, 
+  header,
+  footer,
+  nav,
+  .no-print,
+  [role="navigation"],
+  aside,
+  button,
   iframe,
   .ad-slot,
   .announcement-bar {
@@ -44,7 +107,7 @@
   body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 12pt !important;
+    font-size: 11.5pt !important;
   }
 
   a {
@@ -54,8 +117,8 @@
 
   .print-header {
     display: block !important;
-    margin-bottom: 20px !important;
+    margin-bottom: 16px !important;
     border-bottom: 2px solid #000 !important;
-    padding-bottom: 10px !important;
+    padding-bottom: 8px !important;
   }
 }

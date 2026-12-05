@@ -22,8 +22,7 @@ export const NotFoundView: React.FC<Props> = ({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchTerm.trim()) {
-      window.history.pushState({}, '', `/search?q=${encodeURIComponent(searchTerm.trim())}`);
-      onNavigate('search');
+      onNavigate(`search?q=${encodeURIComponent(searchTerm.trim())}`);
     }
   };
 
@@ -32,9 +31,9 @@ export const NotFoundView: React.FC<Props> = ({
     .slice(0, 6);
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-8 space-y-8 animate-fade-in">
+    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-6 space-y-6">
       <SEOHead
-        title="404 - पृष्ठ नहीं मिला (Page Not Found) | MP Exam Update"
+        title="404 - पृष्ठ नहीं मिला (Page Not Found) | MP Exam Updates"
         description="क्षमा करें, आपके द्वारा खोजा गया पृष्ठ उपलब्ध नहीं है या हटा दिया गया है। नवीनतम एमपी सरकारी नौकरी एवं परीक्षा अपडेट देखें।"
         canonicalUrl="https://mpexamupdates.in/404"
         noindex={true}
@@ -46,38 +45,38 @@ export const NotFoundView: React.FC<Props> = ({
       />
 
       {/* Main 404 Alert Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-10 text-center shadow-xs space-y-4">
-        <div className="w-16 h-16 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto mb-2">
-          <AlertTriangle className="w-8 h-8" />
+      <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-10 text-center shadow-2xs space-y-4">
+        <div className="w-14 h-14 bg-amber-50 text-amber-700 rounded-xl flex items-center justify-center mx-auto border border-amber-200">
+          <AlertTriangle className="w-7 h-7" aria-hidden="true" />
         </div>
 
-        <span className="inline-block px-3 py-1 bg-red-100 text-red-800 text-xs font-bold rounded-full uppercase tracking-wider">
-          त्रुटि कोड 404 (HTTP 404 Error)
-        </span>
+        <p className="text-xs font-bold uppercase tracking-wider text-red-700">
+          HTTP 404 • पृष्ठ उपलब्ध नहीं
+        </p>
 
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
           पृष्ठ नहीं मिला (Page Not Found)
         </h1>
 
         <p className="text-slate-600 text-sm max-w-lg mx-auto leading-relaxed">
-          आप जिस वेब पते (URL) को खोलने का प्रयास कर रहे हैं, वह संभवतः बदल दिया गया है, हटा दिया गया है या वर्तमान में उपलब्ध नहीं है।
+          आप जिस वेब पते (URL) को खोलने का प्रयास कर रहे हैं, वह बदल दिया गया है, हटा दिया गया है या वर्तमान में उपलब्ध नहीं है।
         </p>
 
         {/* Search bar inside 404 */}
         <form onSubmit={handleSearchSubmit} className="max-w-md mx-auto pt-2 flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="नौकरी या परीक्षा का नाम खोजें..."
-              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-blue-600 focus:bg-white"
+              className="w-full min-h-[42px] pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-hidden focus:border-[#1d4ed8] focus:bg-white"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer shadow-xs"
+            className="min-h-[42px] px-4 bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white rounded-lg text-xs sm:text-sm font-semibold shrink-0 cursor-pointer"
           >
             खोजें
           </button>
@@ -87,9 +86,9 @@ export const NotFoundView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-xs"
+            className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors"
           >
-            <Home className="w-4 h-4" />
+            <Home className="w-4 h-4" aria-hidden="true" />
             <span>मुख्य पृष्ठ (होमपेज) पर जाएं</span>
           </button>
         </div>

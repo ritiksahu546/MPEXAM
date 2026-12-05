@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { DEFAULT_BASE_URL, normalizeCanonicalUrl } from '../../utils/sitemapGenerator';
+import { getDeadlineInfo, parsePortalDateToIso } from '../../utils/deadlineStatus';
 
 export interface BreadcrumbItem {
   name: string;
@@ -37,26 +38,7 @@ export interface SEOProps {
 }
 
 export function parseIsoDateOnly(input?: string): string | undefined {
-  if (!input) return undefined;
-  const trimmed = input.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return trimmed;
-  }
-  const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-  if (dmyMatch) {
-    const day = dmyMatch[1].padStart(2, '0');
-    const month = dmyMatch[2].padStart(2, '0');
-    const year = dmyMatch[3];
-    return `${year}-${month}-${day}`;
-  }
-  const parsed = new Date(trimmed);
-  if (!isNaN(parsed.getTime())) {
-    const year = parsed.getUTCFullYear();
-    if (year >= 2000 && year <= 2099) {
-      return parsed.toISOString().split('T')[0];
-    }
-  }
-  return undefined;
+  return parsePortalDateToIso(input) || undefined;
 }
 
 export function parseIsoDateTime(input?: string): string | undefined {
@@ -77,11 +59,7 @@ export function parseIsoDateTime(input?: string): string | undefined {
 }
 
 export function isJobDateExpired(dateInput?: string): boolean {
-  const isoDate = parseIsoDateOnly(dateInput);
-  if (!isoDate) return false;
-  const expiryTime = new Date(`${isoDate}T23:59:59.999Z`).getTime();
-  if (isNaN(expiryTime)) return false;
-  return expiryTime < Date.now();
+  return getDeadlineInfo(dateInput).isClosed;
 }
 
 export const SEOHead: React.FC<SEOProps> = ({

@@ -107,6 +107,7 @@ export default function App() {
 
   const [resetCode, setResetCode] = useState<string>('');
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -755,7 +756,76 @@ export default function App() {
           adSlots={adSlots}
           canonicalPath="answer-keys"
           initialPostType="answer_key"
-          pageTitle="मध्य प्रदेश उत्तर कुंजी (MP Answer Key 2026)"
+          pageTitle="मध्य प्रदेश उत्तर कुंजी (MP Answer Key)"
+          onNavigate={navigate}
+          onSelectPost={handleSelectPost}
+        />
+      );
+    }
+
+    // 6b. Admissions Listing
+    if (currentRoute === 'admissions') {
+      return (
+        <JobsListView
+          posts={publishedPosts}
+          categories={categories}
+          adSlots={adSlots}
+          canonicalPath="admissions"
+          initialPostType="admission"
+          pageTitle="प्रवेश सूचना एवं काउंसलिंग (MP Admissions)"
+          pageSubtitle="मध्य प्रदेश विश्वविद्यालय, कॉलेज, बी.एड., डी.एल.एड., पॉलिटेक्निक एवं प्रवेश परीक्षा अपडेट"
+          onNavigate={navigate}
+          onSelectPost={handleSelectPost}
+        />
+      );
+    }
+
+    // 6c. MP Govt Jobs Listing
+    if (currentRoute === 'mp-jobs') {
+      return (
+        <JobsListView
+          posts={publishedPosts}
+          categories={categories}
+          adSlots={adSlots}
+          canonicalPath="mp-jobs"
+          initialPostType="job"
+          initialScope="mp"
+          pageTitle="मध्य प्रदेश सरकारी नौकरी (MP Government Jobs)"
+          pageSubtitle="MPPSC, MPESB (व्यापम), एमपी पुलिस, शिक्षक भर्ती एवं राज्य विभागों की भर्तियां"
+          onNavigate={navigate}
+          onSelectPost={handleSelectPost}
+        />
+      );
+    }
+
+    // 6d. Central Govt Jobs Listing
+    if (currentRoute === 'central-jobs') {
+      return (
+        <JobsListView
+          posts={publishedPosts}
+          categories={categories}
+          adSlots={adSlots}
+          canonicalPath="central-jobs"
+          initialPostType="job"
+          initialScope="central"
+          pageTitle="केंद्र सरकार की नौकरियां (Central Government Jobs)"
+          pageSubtitle="SSC, Railway (RRB), Banking, UPSC, Defence एवं अखिल भारतीय सरकारी भर्तियां"
+          onNavigate={navigate}
+          onSelectPost={handleSelectPost}
+        />
+      );
+    }
+
+    // 6e. Exam Calendar View
+    if (currentRoute === 'exam-calendar') {
+      return (
+        <JobsListView
+          posts={publishedPosts.filter(p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()))}
+          categories={categories}
+          adSlots={adSlots}
+          canonicalPath="exam-calendar"
+          pageTitle="मध्य प्रदेश परीक्षा कैलेंडर (MP Exam Calendar)"
+          pageSubtitle="आगामी सरकारी परीक्षा तिथियां एवं आवेदन अंतिम तिथियों की अद्यतन सूची"
           onNavigate={navigate}
           onSelectPost={handleSelectPost}
         />
@@ -913,8 +983,8 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900 font-sans antialiased selection:bg-blue-600 selection:text-white max-w-full overflow-x-hidden pb-16 md:pb-0">
-      {/* Top Ticker Alert Bar (Requirement #20) */}
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans antialiased selection:bg-[#1d4ed8] selection:text-white max-w-full overflow-x-clip pb-16 md:pb-0">
+      {/* Top Alert Bar */}
       <AnnouncementBar
         settings={settings}
         onNavigate={navigate}
@@ -928,6 +998,8 @@ export default function App() {
         settings={settings}
         categories={categories}
         isAdminLoggedIn={Boolean(currentUser)}
+        mobileMenuOpen={isMobileMenuOpen}
+        setMobileMenuOpen={setIsMobileMenuOpen}
       />
 
       {/* Main Content Area */}
@@ -941,13 +1013,19 @@ export default function App() {
         categories={categories}
         importantLinks={importantLinks}
         onNavigate={navigate}
+        isAdminLoggedIn={Boolean(currentUser)}
       />
 
-      {/* Mobile Sticky Bottom Navigation (Phone View) */}
+      {/* Mobile Sticky Bottom Navigation */}
       <MobileBottomNav
         currentRoute={currentRoute}
-        onNavigate={navigate}
+        onNavigate={(route) => {
+          setIsMobileMenuOpen(false);
+          navigate(route);
+        }}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onToggleMenu={() => setIsMobileMenuOpen(prev => !prev)}
+        isMenuOpen={isMobileMenuOpen}
       />
 
       {/* Global Interactive Search Modal (Ctrl + K) */}

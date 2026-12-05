@@ -1,36 +1,49 @@
-import React, { useState } from 'react';
-import { Post, Category, AdSlotConfig, ImportantLink, SiteSettings, HomepageSectionsConfig } from '../../types';
+import React, { useMemo, useState } from 'react';
+import {
+  Post,
+  Category,
+  AdSlotConfig,
+  ImportantLink,
+  SiteSettings,
+  HomepageSectionsConfig
+} from '../../types';
 import { QuickTableCard } from '../cards/QuickTableCard';
 import { JobCard } from '../cards/JobCard';
-import { CategoryPill } from '../cards/CategoryPill';
 import { AdSlot } from '../common/AdSlot';
 import { SEOHead } from '../common/SEOHead';
 import { findAdSlot } from '../../utils/adSlots';
+import {
+  getDeadlineInfo,
+  isCentralGovtPost,
+  isMpGovtPost,
+  isValidExternalUrl
+} from '../../utils/deadlineStatus';
+import {
+  QUALIFICATION_BUCKETS,
+  getPostQualifications
+} from '../../utils/qualificationClassifier';
 import { trackSiteSearch, trackCategoryClick } from '../../utils/analytics';
-import { 
+import {
   Search,
-  Sparkles, 
-  Flame, 
-  ExternalLink, 
-  ChevronRight, 
-  Award, 
-  Shield, 
-  GraduationCap, 
-  FileText,
-  BookmarkCheck,
-  Calendar,
-  Clock,
+  ChevronRight,
   ArrowRight,
+  Briefcase,
+  CreditCard,
+  Award,
+  KeyRound,
   BookOpen,
+  GraduationCap,
+  Clock,
+  Calendar,
+  Building2,
+  ExternalLink,
   FileCheck2,
-  Users,
-  CheckCircle2,
-  HelpCircle,
-  Download,
-  Landmark,
-  Layers,
+  Keyboard,
+  ClipboardCheck,
   Send,
-  MessageCircle
+  MessageCircle,
+  AlertCircle,
+  Layers
 } from 'lucide-react';
 
 interface Props {
@@ -48,381 +61,426 @@ export const HomeView: React.FC<Props> = ({
   posts,
   categories,
   adSlots,
-  importantLinks,
   settings,
   homepageSections,
   onNavigate,
   onSelectPost
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileBoardTab, setMobileBoardTab] = useState<'jobs' | 'admit_cards' | 'results'>('jobs');
 
-  // Filter published posts
-  const publishedPosts = posts.filter(p => p.status === 'published');
-  
-  const latestJobs = publishedPosts.filter(p => p.postType === 'job');
-  const latestAdmitCards = publishedPosts.filter(p => p.postType === 'admit_card');
-  const latestResults = publishedPosts.filter(p => p.postType === 'result');
-  const latestAnswerKeys = publishedPosts.filter(p => p.postType === 'answer_key');
-  const featuredPosts = publishedPosts.filter(p => p.featured);
-  
-  // Specific verticals
-  const schemePosts = publishedPosts.filter(p => p.postType === 'scheme');
-  const syllabusPosts = publishedPosts.filter(p => p.postType === 'syllabus');
-  const previousPaperPosts = publishedPosts.filter(p => p.postType === 'previous_paper');
+  const publishedPosts = useMemo(
+    () =>
+      posts
+        .filter(p => p.status === 'published')
+        .sort(
+          (a, b) =>
+            new Date(b.publishedAt || b.createdAt || 0).getTime() -
+            new Date(a.publishedAt || a.createdAt || 0).getTime()
+        ),
+    [posts]
+  );
 
-  const calendarPosts = publishedPosts.slice(0, 8);
+  const latestJobs = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'job'),
+    [publishedPosts]
+  );
+  const latestAdmitCards = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'admit_card'),
+    [publishedPosts]
+  );
+  const latestResults = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'result'),
+    [publishedPosts]
+  );
+  const latestAnswerKeys = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'answer_key'),
+    [publishedPosts]
+  );
+  const syllabusPosts = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'syllabus'),
+    [publishedPosts]
+  );
+  const featuredPosts = useMemo(
+    () => publishedPosts.filter(p => p.featured).slice(0, 4),
+    [publishedPosts]
+  );
+
+  // Closing Soon: strictly valid Asia/Kolkata deadlines >= 0 and <= 15 days, sorted by nearest deadline
+  const closingSoonPosts = useMemo(() => {
+    return publishedPosts
+      .filter(p => p.postType === 'job' || p.postType === 'admission')
+      .map(post => ({
+        post,
+        deadline: getDeadlineInfo(post.applicationLastDate, post.applicationStartDate)
+      }))
+      .filter(item => item.deadline.daysLeft !== null && item.deadline.daysLeft >= 0 && item.deadline.daysLeft <= 15)
+      .sort((a, b) => (a.deadline.daysLeft ?? 999) - (b.deadline.daysLeft ?? 999))
+      .slice(0, 6);
+  }, [publishedPosts]);
+
+  // MP vs Central Govt Jobs derived strictly from real posts
+  const mpJobs = useMemo(
+    () => latestJobs.filter(isMpGovtPost).slice(0, 6),
+    [latestJobs]
+  );
+  const centralJobs = useMemo(
+    () => latestJobs.filter(isCentralGovtPost).slice(0, 6),
+    [latestJobs]
+  );
+
+  // Upcoming Exam Calendar: only posts with a real examDate or applicationLastDate
+  const calendarPosts = useMemo(
+    () =>
+      publishedPosts
+        .filter(p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()))
+        .slice(0, 8),
+    [publishedPosts]
+  );
+
+  // Qualification counts derived strictly from real post.qualification fields
+  const qualificationStats = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const bucket of QUALIFICATION_BUCKETS) counts[bucket.key] = 0;
+    for (const post of publishedPosts) {
+      if (post.postType !== 'job' && post.postType !== 'admission') continue;
+      const quals = getPostQualifications(post);
+      for (const q of quals) {
+        counts[q] = (counts[q] || 0) + 1;
+      }
+    }
+    return QUALIFICATION_BUCKETS.map(bucket => ({
+      ...bucket,
+      count: counts[bucket.key] || 0
+    }));
+  }, [publishedPosts]);
+
   const getAd = (key: string) => findAdSlot(adSlots, key);
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      trackSiteSearch(searchQuery.trim(), 'hero_search');
-      onNavigate(`jobs?q=${encodeURIComponent(searchQuery.trim())}`);
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      trackSiteSearch(trimmed, 'hero_search');
+      onNavigate(`search?q=${encodeURIComponent(trimmed)}`);
     } else {
       onNavigate('jobs');
     }
   };
 
-  const trendingSearchKeywords = [
-    'MP Police Constable',
-    'MPPSC 2026',
-    'व्यापम वर्ग 3',
-    'पटवारी भर्ती',
-    'महिला पर्यवेक्षक',
-    'वनरक्षक जेल प्रहरी'
+  const quickSearchSuggestions = [
+    'MP Police',
+    'MPPSC',
+    'MPESB Vyapam',
+    'Patwari',
+    'Shikshak Varg 3',
+    'SSC',
+    'Railway'
   ];
 
-  // Curated MP Welfare Schemes fallback if DB empty
-  const defaultSchemes = [
-    {
-      id: 'scheme-ladli-behna',
-      title: 'मुख्यमंत्री लाड़ली बहना योजना 2026',
-      subtitle: 'महिला एवं बाल विकास विभाग मध्य प्रदेश',
-      benefit: '₹1250 प्रतिमाह सीधे बैंक खाते में (डीबीटी)',
-      eligibility: '21 से 60 वर्ष की विवाहित/कल्याणी/परित्यक्ता बहनें',
-      categoryRoute: 'category/sarkari-yojana',
-      link: 'https://cmladlibahna.mp.gov.in/'
-    },
-    {
-      id: 'scheme-sambal',
-      title: 'मुख्यमंत्री जन कल्याण (संबल 2.0) योजना',
-      subtitle: 'श्रम विभाग मध्य प्रदेश शासन',
-      benefit: 'शिक्षा सहायता, प्रसूति सहायता व अनुग्रह राशि',
-      eligibility: 'असंगठित क्षेत्र के श्रमिक (संबल कार्ड धारक)',
-      categoryRoute: 'category/sarkari-yojana',
-      link: 'https://sambal.mp.gov.in/'
-    },
-    {
-      id: 'scheme-seekho-kamao',
-      title: 'मुख्यमंत्री सीखो-कमाओ योजना (MMSKY)',
-      subtitle: 'तकनीकी शिक्षा, कौशल विकास एवं रोजगार विभाग',
-      benefit: '₹8,000 से ₹10,000 मासिक स्टाइपेंड व ऑन-जॉब ट्रेनिंग',
-      eligibility: '18 से 29 वर्ष के 12वीं/आईटीआई/डिप्लोमा/ग्रेजुएट युवा',
-      categoryRoute: 'category/sarkari-yojana',
-      link: 'https://mmsky.mp.gov.in/'
-    },
-    {
-      id: 'scheme-udyam-kranti',
-      title: 'मुख्यमंत्री उद्यम क्रांति योजना',
-      subtitle: 'सूक्ष्म, लघु एवं मध्यम उद्यम विभाग',
-      benefit: '₹1 लाख से ₹50 लाख तक बैंक ऋण + 3% ब्याज अनुदान',
-      eligibility: '18 से 40 वर्ष के 8वीं/10वीं उत्तीर्ण युवा उद्यमी',
-      categoryRoute: 'category/sarkari-yojana',
-      link: 'https://samast.mponline.gov.in/'
-    }
+  const primaryQuickCategories = [
+    { label: 'लेटेस्ट जॉब्स', en: 'Latest Jobs', route: 'jobs', href: '/jobs', icon: Briefcase, count: latestJobs.length },
+    { label: 'एडमिट कार्ड', en: 'Admit Cards', route: 'admit-cards', href: '/admit-cards', icon: CreditCard, count: latestAdmitCards.length },
+    { label: 'परीक्षा परिणाम', en: 'Results', route: 'results', href: '/results', icon: Award, count: latestResults.length },
+    { label: 'उत्तर कुंजी', en: 'Answer Keys', route: 'answer-keys', href: '/answer-keys', icon: KeyRound, count: latestAnswerKeys.length },
+    { label: 'सिलेबस', en: 'Syllabus', route: 'category/syllabus', href: '/category/syllabus', icon: BookOpen, count: syllabusPosts.length },
+    { label: 'एडमिशन', en: 'Admissions', route: 'admissions', href: '/admissions', icon: GraduationCap, count: publishedPosts.filter(p => p.postType === 'admission').length }
   ];
 
-  // Curated Previous Papers fallback
-  const defaultPapers = [
-    {
-      id: 'paper-mppsc-pre',
-      title: 'MPPSC राज्य सेवा प्रारंभिक परीक्षा (GS Paper 1 & 2)',
-      years: '2020 - 2024 (हल सहित)',
-      dept: 'मध्य प्रदेश लोक सेवा आयोग इंदौर',
-      categoryRoute: 'category/previous-papers'
-    },
-    {
-      id: 'paper-mp-police',
-      title: 'एमपी पुलिस कांस्टेबल भर्ती परीक्षा प्रश्न पत्र',
-      years: '2022 - 2023 All Shifts',
-      dept: 'MPESB (व्यापम) भोपाल',
-      categoryRoute: 'category/previous-papers'
-    },
-    {
-      id: 'paper-patwari',
-      title: 'मध्य प्रदेश पटवारी संयुक्त भर्ती परीक्षा साल्व्ड पेपर',
-      years: '2017 & 2023 Solutions',
-      dept: 'राजस्व विभाग म.प्र.',
-      categoryRoute: 'category/previous-papers'
-    },
-    {
-      id: 'paper-vanrakshak',
-      title: 'वनरक्षक एवं जेल प्रहरी भर्ती परीक्षा प्रश्न पत्र',
-      years: '2023 संयुक्त परीक्षा',
-      dept: 'वन एवं जेल विभाग म.प्र.',
-      categoryRoute: 'category/previous-papers'
-    }
+  const popularDepartments = [
+    { name: 'MPESB (व्यापम)', sub: 'Employee Selection Board', route: 'category/mpesb', href: '/category/mpesb' },
+    { name: 'MPPSC इंदौर', sub: 'State Civil Services', route: 'category/mppsc', href: '/category/mppsc' },
+    { name: 'MP Police', sub: 'Constable & SI', route: 'category/mp-police', href: '/category/mp-police' },
+    { name: 'MP High Court', sub: 'Jabalpur Recruitment', route: 'search?q=High+Court', href: '/search?q=High+Court' },
+    { name: 'NHM MP', sub: 'Health & CHO', route: 'search?q=NHM', href: '/search?q=NHM' },
+    { name: 'शिक्षक भर्ती (TET)', sub: 'Varg 1, 2 & 3', route: 'category/mp-teacher', href: '/category/mp-teacher' },
+    { name: 'Railway (RRB)', sub: 'Central Railways', route: 'search?q=Railway', href: '/search?q=Railway' },
+    { name: 'SSC', sub: 'CGL, CHSL, GD, MTS', route: 'search?q=SSC', href: '/search?q=SSC' },
+    { name: 'Banking', sub: 'IBPS, SBI, Cooperative', route: 'search?q=Bank', href: '/search?q=Bank' }
   ];
 
-  // Curated Syllabus items fallback
-  const defaultSyllabus = [
-    {
-      id: 'syl-mppsc',
-      title: 'MPPSC राज्य सेवा परीक्षा नया पाठ्यक्रम 2026',
-      details: 'प्रारंभिक (200 अंक) + मुख्य परीक्षा (1500 अंक) + साक्षात्कार (185 अंक)',
-      categoryRoute: 'category/syllabus'
-    },
-    {
-      id: 'syl-esb-group4',
-      title: 'MPESB ग्रुप-4 सहायक ग्रेड 3 व स्टेनो पाठ्यक्रम',
-      details: 'सामान्य ज्ञान, हिंदी, अंग्रेजी, गणित, कंप्यूटर व रीजनिंग (100 अंक)',
-      categoryRoute: 'category/syllabus'
-    },
-    {
-      id: 'syl-mp-police',
-      title: 'एमपी पुलिस आरक्षक (जीडी व रेडियो) परीक्षा पैटर्न',
-      details: 'लिखित परीक्षा (100 अंक) + शारीरिक दक्षता परीक्षा (100 अंक)',
-      categoryRoute: 'category/syllabus'
-    },
-    {
-      id: 'syl-shikshak-varg3',
-      title: 'एमपी प्राथमिक शिक्षक पात्रता परीक्षा (वर्ग 3) सिलेबस',
-      details: 'बाल विकास, भाषा 1 & 2, गणित व पर्यावरण अध्ययन (150 अंक)',
-      categoryRoute: 'category/syllabus'
-    }
-  ];
+  const rawWhatsapp = settings.socialLinks?.whatsapp || settings.whatsappLink;
+  const rawTelegram = settings.socialLinks?.telegram || settings.telegramLink;
+  const whatsappUrl = isValidExternalUrl(rawWhatsapp, true) ? rawWhatsapp : undefined;
+  const telegramUrl = isValidExternalUrl(rawTelegram, true) ? rawTelegram : undefined;
 
   const homepageFaqs = [
     {
       question: 'मध्य प्रदेश सरकारी नौकरी में आवेदन हेतु रोजगार पंजीयन अनिवार्य है क्या?',
-      answer: 'हाँ, मध्य प्रदेश की अधिकांश भर्ती परीक्षाओं (विशेषकर MPESB एवं पुलिस भर्ती) में आवेदन करते समय अभ्यर्थी का मध्य प्रदेश रोजगार पोर्टल (mprojgar.gov.in) पर जीवित पंजीयन होना अनिवार्य होता है।'
+      answer: 'हाँ, मध्य प्रदेश की अधिकांश राज्य स्तरीय भर्ती परीक्षाओं (विशेषकर MPESB और पुलिस भर्ती) में आवेदन करते समय अभ्यर्थी का मध्य प्रदेश रोजगार पोर्टल (mprojgar.gov.in) पर जीवित पंजीयन होना आवश्यक होता है।'
     },
     {
-      question: 'क्या अन्य राज्यों के उम्मीदवार भी MP की सरकारी नौकरियों में आवेदन कर सकते हैं?',
-      answer: 'हाँ, अन्य राज्यों के अभ्यर्थी भी सामान्य (अनारक्षित) श्रेणी के अंतर्गत आवेदन कर सकते हैं। आरक्षित श्रेणियों (SC/ST/OBC/EWS) के आरक्षण एवं आयु छूट का लाभ केवल मध्य प्रदेश के मूल निवासियों को देय होता है।'
+      question: 'क्या अन्य राज्यों के अभ्यर्थी MP की सरकारी नौकरियों में आवेदन कर सकते हैं?',
+      answer: 'हाँ, संबंधित विज्ञापन की शर्तों के अनुसार अन्य राज्यों के उम्मीदवार सामान्य (अनारक्षित) श्रेणी के अंतर्गत आवेदन कर सकते हैं। आरक्षित श्रेणी व आयु छूट का लाभ मध्य प्रदेश के मूल निवासियों को नियमानुसार मिलता है।'
     },
     {
-      question: 'MPESB (व्यापम) प्रोफाइल रजिस्ट्रेशन और ई-केवाईसी कैसे करें?',
-      answer: 'MP Online कियोस्क अथवा ESB की आधिकारिक वेबसाइट पर आधार नंबर, फोटो, हस्ताक्षर एवं हस्तलिखित घोषणापत्र अपलोड कर प्रोफाइल पंजीयन किया जाता है। एक बार बनी प्रोफाइल आईडी से आगामी सभी परीक्षाओं में सरलता से आवेदन किया जा सकता है।'
+      question: 'MPESB (व्यापम) प्रोफाइल पंजीकरण और ई-केवाईसी कैसे करें?',
+      answer: 'MP Online पोर्टल या अधिकृत कियोस्क पर आधार नंबर, फोटो, हस्ताक्षर एवं घोषणापत्र अपलोड कर प्रोफाइल पंजीकरण किया जाता है। एक बार बनी प्रोफाइल आईडी का उपयोग आगामी परीक्षाओं में आवेदन हेतु किया जा सकता है।'
     }
   ];
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-fade-in">
-      
-      {/* Dynamic SEO Meta & Structured Data */}
+    <div className="space-y-8 sm:space-y-10">
+      {/* Dynamic SEO Head & Structured Data */}
       <SEOHead
-        title={`${settings.siteName || 'MP Exam Update'} - मध्य प्रदेश सरकारी नौकरी, व्यापम, MPPSC, रिजल्ट 2026`}
-        description={settings.siteDescription || 'मध्य प्रदेश की समस्त सरकारी भर्तियां (MP Govt Jobs 2026), MPPSC, MPESB (व्यापम), एमपी पुलिस, पटवारी, शिक्षक भर्ती, एडमिट कार्ड, रिजल्ट एवं उत्तर कुंजी सबसे पहले।'}
+        title={`${settings.siteName || 'MP Exam Updates'} - मध्य प्रदेश सरकारी नौकरी, MPPSC, MPESB, एडमिट कार्ड, रिजल्ट`}
+        description={
+          settings.siteDescription ||
+          'मध्य प्रदेश एवं केंद्र सरकार की नवीनतम सरकारी नौकरियां (MP Govt Jobs), MPPSC, MPESB (व्यापम), एमपी पुलिस, शिक्षक भर्ती, एडमिट कार्ड, रिजल्ट एवं उत्तर कुंजी की सटीक जानकारी।'
+        }
         canonicalUrl="https://mpexamupdates.in/"
         ogType="website"
         faqs={homepageFaqs}
       />
 
       {/* =========================================================================
-          1. HERO + PROMINENT SEARCH
+          1. COMPACT INSTITUTIONAL HERO + SEARCH
           ========================================================================= */}
-      <section aria-label="Hero Search Section" className="max-w-7xl mx-auto px-3 sm:px-4 pt-2">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-950 text-white p-6 sm:p-10 shadow-lg border border-blue-800/60">
-          
-          {/* Subtle Ambient Background Light */}
-          <div className="absolute -top-24 -right-24 w-80 h-80 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="relative z-10 max-w-3xl mx-auto text-center">
-            
-            {/* Tagline Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-800/80 border border-blue-700/80 text-amber-300 text-xs font-bold mb-4 shadow-xs">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>मध्य प्रदेश शासकीय भर्ती एवं परीक्षा सूचना मंच • 2026</span>
-            </div>
-
-            {/* Main Headline */}
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight mb-3">
-              मध्य प्रदेश सरकारी नौकरी एवं परीक्षा पोर्टल
+      <section aria-label="Portal Search Hero" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="bg-[#0f2b5b] text-white rounded-2xl px-4 py-7 sm:px-8 sm:py-10 border border-[#163a75] shadow-sm">
+          <div className="max-w-3xl mx-auto text-center">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-snug">
+              Madhya Pradesh Government Jobs &amp; Exam Updates
             </h1>
-
-            {/* Sub-headline */}
-            <p className="text-sm sm:text-base text-blue-100/90 leading-relaxed mb-6 max-w-2xl mx-auto">
-              MPPSC, MPESB (व्यापम), एमपी पुलिस, शिक्षक पात्रता (TET), पटवारी, एडमिट कार्ड एवं रिजल्ट की सबसे सटीक व आधिकारिक जानकारी।
+            <p className="text-sm sm:text-base text-blue-100 mt-2 leading-relaxed max-w-2xl mx-auto">
+              मध्य प्रदेश एवं केंद्र सरकार की नवीनतम भर्तियां, एडमिट कार्ड, रिजल्ट, उत्तर कुंजी और परीक्षा कैलेंडर — एक विश्वसनीय स्थान पर।
             </p>
 
-            {/* Prominent Search Bar */}
-            <form onSubmit={handleHeroSearch} className="relative max-w-2xl mx-auto mb-4">
-              <div className="flex items-center bg-white rounded-2xl shadow-xl overflow-hidden p-1.5 border-2 border-white/20 focus-within:border-amber-400 transition-all">
-                <div className="pl-3.5 pr-2 text-slate-400">
-                  <Search className="w-5 h-5 text-blue-800" />
-                </div>
+            {/* Search Form */}
+            <form onSubmit={handleHeroSearch} className="mt-5 max-w-2xl mx-auto">
+              <div className="flex items-center bg-white rounded-xl p-1.5 shadow-sm border border-slate-200 focus-within:ring-2 focus-within:ring-amber-400">
+                <Search className="w-5 h-5 text-slate-400 ml-3 mr-2 shrink-0" aria-hidden="true" />
                 <input
-                  type="text"
+                  type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="खोजें: MP Police, MPPSC, Patwari, Vyapam, शिक्षक भर्ती..."
-                  className="w-full py-2.5 px-1 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:outline-hidden font-medium"
+                  placeholder="खोजें: MPPSC, MP Police, MPESB, Patwari, Admit Card, Result..."
+                  aria-label="Search government jobs and exam updates"
+                  className="w-full min-h-[40px] py-1.5 px-1 text-sm sm:text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-hidden bg-transparent"
                 />
                 <button
                   type="submit"
-                  className="shrink-0 bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white font-bold px-5 sm:px-7 py-2.5 rounded-xl text-sm transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
+                  className="shrink-0 min-h-[40px] bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white font-semibold px-4 sm:px-6 rounded-lg text-sm transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>खोजें</span>
-                  <ArrowRight className="w-4 h-4 hidden sm:inline" />
+                  खोजें
                 </button>
               </div>
             </form>
 
-            {/* Popular Search Chips */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-blue-200">
-              <span className="font-semibold text-amber-300">प्रमुख खोज:</span>
-              {trendingSearchKeywords.map((keyword, idx) => (
+            {/* Quick Search Suggestions */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3.5 text-xs">
+              <span className="text-blue-200 font-medium mr-1">लोकप्रिय खोज:</span>
+              {quickSearchSuggestions.map((keyword) => (
                 <button
-                  key={idx}
+                  key={keyword}
                   type="button"
                   onClick={() => {
                     trackSiteSearch(keyword, 'hero_trending_chip');
-                    onNavigate(`jobs?q=${encodeURIComponent(keyword)}`);
+                    onNavigate(`search?q=${encodeURIComponent(keyword)}`);
                   }}
-                  className="bg-blue-800/70 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg border border-blue-700/60 transition-colors text-[11px] font-medium cursor-pointer"
+                  className="bg-[#163a75] hover:bg-[#1e4b94] text-blue-50 px-2.5 py-1 rounded-md border border-blue-400/20 transition-colors cursor-pointer"
                 >
                   {keyword}
                 </button>
               ))}
             </div>
-
-            {/* Community Quick Join Badges */}
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-6 pt-5 border-t border-blue-800/60 text-xs">
-              <a
-                href={settings.whatsappLink || 'https://whatsapp.com'}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 bg-emerald-600/90 hover:bg-emerald-600 text-white px-3.5 py-1.5 rounded-xl font-bold transition-all shadow-xs"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-200" />
-                <span>WhatsApp अलर्ट चैनल</span>
-              </a>
-              <a
-                href={settings.telegramLink || 'https://t.me'}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 bg-sky-600/90 hover:bg-sky-600 text-white px-3.5 py-1.5 rounded-xl font-bold transition-all shadow-xs"
-              >
-                <Send className="w-4 h-4 text-sky-200" />
-                <span>Telegram ग्रुप (50,000+ छात्र)</span>
-              </a>
-            </div>
-
           </div>
         </div>
       </section>
 
       {/* =========================================================================
-          2. QUICK CATEGORIES
+          2. SIX PRIMARY QUICK CATEGORIES + VIEW ALL
           ========================================================================= */}
       {homepageSections?.quickCategoryGrid !== false && (
-        <section aria-label="Category Quick Links" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs overflow-hidden">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-2.5 h-5 bg-blue-700 rounded-xs"></div>
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  सीधा प्रवेश श्रेणियां (Quick Categories)
-                </h2>
-              </div>
-              <a
-                href="/categories"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('categories');
-                }}
-                className="text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-0.5 cursor-pointer"
-              >
-                <span>सभी श्रेणियां</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-              {categories.filter(c => c.active !== false).slice(0, 12).map((cat) => (
-                <CategoryPill
-                  key={cat.id}
-                  category={cat}
-                  onClick={(slug) => {
-                    trackCategoryClick(slug, cat.nameHindi || cat.nameEnglish, 'home_quick_grid');
-                    onNavigate(`category/${slug}`);
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* =========================================================================
-          3. ADVERTISEMENT SLOT
-          ========================================================================= */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4">
-        <AdSlot slot={getAd('header_ad') || getAd('top_content_ad')} />
-      </div>
-
-      {/* =========================================================================
-          4. LATEST GOVERNMENT JOBS (High-Density Cards with 3 Buttons)
-          ========================================================================= */}
-      {homepageSections?.latestPosts !== false && (
-        <section aria-label="Latest Government Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-3 h-7 bg-blue-800 rounded-xs"></div>
-              <div>
-                <h2 className="text-lg sm:text-2xl font-black text-slate-900">
-                  नवीनतम सरकारी नौकरी (Latest MP Govt Jobs 2026)
-                </h2>
-                <p className="text-xs text-slate-500 hidden sm:block">
-                  मध्य प्रदेश शासन एवं केंद्र सरकार की ताज़ा सक्रिय विज्ञप्तियां
-                </p>
-              </div>
-            </div>
+        <section aria-label="Quick Categories" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              प्रमुख श्रेणियां (Quick Categories)
+            </h2>
             <a
-              href="/jobs"
+              href="/categories"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('jobs');
+                onNavigate('categories');
               }}
-              className="text-xs sm:text-sm font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
             >
-              <span>सभी भर्तियां ({latestJobs.length})</span>
-              <ChevronRight className="w-4 h-4" />
+              <span>सभी श्रेणियां देखें</span>
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {(latestJobs.length > 0 ? latestJobs.slice(0, 6) : publishedPosts.slice(0, 6)).map((post) => (
-              <JobCard
-                key={post.id}
-                post={post}
-                onSelect={onSelectPost}
-              />
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+            {primaryQuickCategories.map((item) => {
+              const Icon = item.icon;
+              return (
+                <a
+                  key={item.route}
+                  href={item.href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    trackCategoryClick(item.route, item.label, 'home_quick_grid');
+                    onNavigate(item.route);
+                  }}
+                  className="bg-white border border-slate-200 hover:border-[#1d4ed8] rounded-xl p-3.5 transition-all hover:shadow-2xs flex flex-col justify-between group min-h-[84px]"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#0f2b5b] group-hover:bg-[#0f2b5b] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    {item.count > 0 && (
+                      <span className="text-xs font-bold tabular-nums text-slate-500">
+                        {item.count}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] leading-tight">
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{item.en}</div>
+                  </div>
+                </a>
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* =========================================================================
-          5. ADMIT CARD / RESULT / ANSWER KEY (The 4-Box Matrix)
+          3. LATEST IMPORTANT ANNOUNCEMENTS (Featured / Priority Updates)
           ========================================================================= */}
-      <section aria-label="Quick Updates Matrix" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="flex items-center justify-between mb-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-2.5 h-6 bg-amber-600 rounded-xs"></div>
-            <div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-                त्वरित परीक्षा अपडेट (Admit Card / Result / Answer Key)
+      {homepageSections?.featuredPosts !== false && featuredPosts.length > 0 && (
+        <section aria-label="Important Announcements" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                महत्वपूर्ण घोषणाएं (Important Announcements)
               </h2>
+              <a
+                href="/jobs"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('jobs');
+                }}
+                className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+              >
+                सभी देखें →
+              </a>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {featuredPosts.map((post) => {
+                const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
+                return (
+                  <a
+                    key={post.id}
+                    href={`/job/${post.slug}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onSelectPost(post.slug);
+                    }}
+                    className="p-3 rounded-lg bg-slate-50 hover:bg-blue-50/50 border border-slate-200 hover:border-[#1d4ed8]/50 transition-colors flex items-start justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2 leading-snug">
+                        {post.titleHindi || post.title}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-1">
+                        {post.organization && <span>{post.organization}</span>}
+                        {post.applicationLastDate && (
+                          <span className={`tabular-nums font-semibold ${deadline.isUrgent ? 'text-red-700' : 'text-slate-600'}`}>
+                            • अंतिम तिथि: {post.applicationLastDate}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0 mt-0.5" aria-hidden="true" />
+                  </a>
+                );
+              })}
             </div>
           </div>
-          <span className="text-xs text-slate-500 font-medium hidden sm:inline-block">
-            प्रवेश पत्र, परिणाम व उत्तर कुंजी एक नज़र में
-          </span>
+        </section>
+      )}
+
+      {/* =========================================================================
+          4. LATEST JOBS / ADMIT CARDS / RESULTS (3-Col Desktop, Tabs Mobile)
+          ========================================================================= */}
+      <section aria-label="Latest Jobs Admit Cards Results Board" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              ताज़ा भर्ती, एडमिट कार्ड एवं रिजल्ट
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Latest Jobs, Admit Cards &amp; Examination Results at a glance
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Mobile Compact Tabs (< md) */}
+        <div className="md:hidden space-y-3">
+          <div
+            role="tablist"
+            aria-label="Exam updates categories"
+            className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-xl"
+          >
+            {[
+              { id: 'jobs' as const, label: 'लेटेस्ट जॉब्स' },
+              { id: 'admit_cards' as const, label: 'एडमिट कार्ड' },
+              { id: 'results' as const, label: 'रिजल्ट' }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={mobileBoardTab === tab.id}
+                onClick={() => setMobileBoardTab(tab.id)}
+                className={`min-h-[40px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  mobileBoardTab === tab.id
+                    ? 'bg-[#0f2b5b] text-white shadow-2xs'
+                    : 'text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {mobileBoardTab === 'jobs' && (
+            <QuickTableCard
+              title="नवीनतम सरकारी नौकरी"
+              titleEn="Latest Jobs"
+              posts={latestJobs}
+              accentColor="blue"
+              onSelectPost={onSelectPost}
+              onViewAll={() => onNavigate('jobs')}
+            />
+          )}
+          {mobileBoardTab === 'admit_cards' && (
+            <QuickTableCard
+              title="एडमिट कार्ड"
+              titleEn="Admit Cards"
+              posts={latestAdmitCards}
+              accentColor="amber"
+              onSelectPost={onSelectPost}
+              onViewAll={() => onNavigate('admit-cards')}
+            />
+          )}
+          {mobileBoardTab === 'results' && (
+            <QuickTableCard
+              title="परीक्षा परिणाम"
+              titleEn="Results"
+              posts={latestResults}
+              accentColor="emerald"
+              onSelectPost={onSelectPost}
+              onViewAll={() => onNavigate('results')}
+            />
+          )}
+        </div>
+
+        {/* Tablet (2-col) & Desktop (3-col) */}
+        <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           <QuickTableCard
             title="नवीनतम सरकारी नौकरी"
             titleEn="Latest Jobs"
@@ -433,30 +491,177 @@ export const HomeView: React.FC<Props> = ({
           />
           <QuickTableCard
             title="एडमिट कार्ड"
-            titleEn="Admit Card"
+            titleEn="Admit Cards"
             posts={latestAdmitCards}
             accentColor="amber"
             onSelectPost={onSelectPost}
             onViewAll={() => onNavigate('admit-cards')}
           />
-          <QuickTableCard
-            title="परीक्षा परिणाम"
-            titleEn="Results"
-            posts={latestResults}
-            accentColor="emerald"
-            onSelectPost={onSelectPost}
-            onViewAll={() => onNavigate('results')}
-          />
-          <QuickTableCard
-            title="उत्तर कुंजी"
-            titleEn="Answer Key"
-            posts={latestAnswerKeys}
-            accentColor="purple"
-            onSelectPost={onSelectPost}
-            onViewAll={() => onNavigate('answer-keys')}
-          />
+          <div className="md:col-span-2 lg:col-span-1">
+            <QuickTableCard
+              title="परीक्षा परिणाम"
+              titleEn="Results"
+              posts={latestResults}
+              accentColor="emerald"
+              onSelectPost={onSelectPost}
+              onViewAll={() => onNavigate('results')}
+            />
+          </div>
         </div>
       </section>
+
+      {/* =========================================================================
+          5. CLOSING SOON VACANCIES (Asia/Kolkata, Auto-Excludes Expired)
+          ========================================================================= */}
+      {closingSoonPosts.length > 0 && (
+        <section aria-label="Closing Soon Vacancies" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Clock className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    अंतिम तिथि निकट (Closing Soon Vacancies)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    नजदीकी अंतिम तिथि के अनुसार क्रमबद्ध सक्रिय भर्तियां (IST)
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/jobs?sort=closing_soon"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('jobs?sort=closing_soon');
+                }}
+                className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+              >
+                सभी देखें →
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {closingSoonPosts.map(({ post, deadline }) => (
+                <a
+                  key={post.id}
+                  href={`/job/${post.slug}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSelectPost(post.slug);
+                  }}
+                  className="p-3.5 rounded-xl border border-slate-200 hover:border-red-300 bg-slate-50/70 hover:bg-white transition-all flex flex-col justify-between gap-2 group"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded ${
+                          deadline.status === 'last_day' || deadline.isUrgent
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{deadline.status === 'last_day' ? 'आज अंतिम दिन (Last Day)' : `${deadline.daysLeft} दिन शेष`}</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                        {post.applicationLastDate}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2 leading-snug">
+                      {post.titleHindi || post.title}
+                    </h3>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-200/70">
+                    <span className="truncate">{post.organization || 'आधिकारिक भर्ती'}</span>
+                    <span className="font-semibold text-[#1d4ed8] shrink-0 ml-2">विवरण →</span>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Top Content Ad Slot (Renders only if real ad code exists) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4">
+        <AdSlot slot={getAd('header_ad') || getAd('top_content_ad')} />
+      </div>
+
+      {/* =========================================================================
+          6. MP GOVERNMENT JOBS (Latest Cards)
+          ========================================================================= */}
+      {homepageSections?.latestPosts !== false && (
+        <section aria-label="MP Government Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                मध्य प्रदेश सरकारी नौकरी (MP Govt Jobs)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                मध्य प्रदेश शासन, MPPSC, MPESB एवं राज्य विभागों की नवीनतम विज्ञप्तियां
+              </p>
+            </div>
+            <a
+              href="/mp-jobs"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('mp-jobs');
+              }}
+              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <span>सभी MP जॉब्स</span>
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </a>
+          </div>
+
+          {mpJobs.length > 0 || latestJobs.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {(mpJobs.length > 0 ? mpJobs : latestJobs.slice(0, 6)).map((post) => (
+                <JobCard key={post.id} post={post} onSelect={onSelectPost} />
+              ))}
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-600">
+              वर्तमान में कोई प्रकाशित सरकारी नौकरी उपलब्ध नहीं है। नई विज्ञप्ति जारी होते ही यहाँ दिखाई देगी।
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* =========================================================================
+          7. CENTRAL GOVERNMENT JOBS
+          ========================================================================= */}
+      {centralJobs.length > 0 && (
+        <section aria-label="Central Government Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                केंद्र सरकार की नौकरियां (Central Govt Jobs)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                SSC, Railway, Banking, UPSC एवं अखिल भारतीय भर्ती अपडेट
+              </p>
+            </div>
+            <a
+              href="/central-jobs"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('central-jobs');
+              }}
+              className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:text-[#0f2b5b] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <span>सभी सेंट्रल जॉब्स</span>
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {centralJobs.map((post) => (
+              <JobCard key={post.id} post={post} onSelect={onSelectPost} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Mid-Content Ad Slot */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4">
@@ -464,75 +669,148 @@ export const HomeView: React.FC<Props> = ({
       </div>
 
       {/* =========================================================================
-          6. EXAM CALENDAR
+          8. POPULAR DEPARTMENTS
           ========================================================================= */}
-      {homepageSections?.examCalendar !== false && (
-        <section aria-label="MP Exam Calendar 2026" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-150 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-bold shadow-2xs">
-                  <Calendar className="w-5 h-5 text-blue-700" />
+      <section aria-label="Popular Departments" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="flex items-center justify-between gap-2 mb-3.5">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              प्रमुख विभाग एवं भर्ती बोर्ड (Popular Departments)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              विभाग के अनुसार भर्ती अधिसूचनाएं और परीक्षा अपडेट देखें
+            </p>
+          </div>
+          <a
+            href="/categories"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('categories');
+            }}
+            className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+          >
+            सभी विभाग →
+          </a>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          {popularDepartments.map((dept) => (
+            <a
+              key={dept.name}
+              href={dept.href}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(dept.route);
+              }}
+              className="bg-white border border-slate-200 hover:border-[#1d4ed8] rounded-xl p-3.5 transition-colors group flex items-start gap-2.5"
+            >
+              <Building2 className="w-4 h-4 text-[#1d4ed8] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] truncate">
+                  {dept.name}
                 </div>
+                <div className="text-[11px] text-slate-500 truncate mt-0.5">{dept.sub}</div>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {/* =========================================================================
+          9. UPCOMING EXAM CALENDAR
+          ========================================================================= */}
+      {homepageSections?.examCalendar !== false && calendarPosts.length > 0 && (
+        <section aria-label="Upcoming Exam Calendar" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <Calendar className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
                 <div>
-                  <h3 className="font-extrabold text-base sm:text-lg text-slate-900">
-                    मध्य प्रदेश परीक्षा कैलेंडर 2026 (MP Upcoming Exam Schedule)
-                  </h3>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    आगामी परीक्षा कैलेंडर (Upcoming Exam Calendar)
+                  </h2>
                   <p className="text-xs text-slate-500">
-                    आगामी भर्ती परीक्षाओं की संभावित तिथियां एवं आवेदन समय सारिणी
+                    आवेदन अंतिम तिथि एवं परीक्षा कार्यक्रम एक नज़र में
                   </p>
                 </div>
               </div>
               <a
-                href="/jobs"
+                href="/exam-calendar"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate('jobs');
+                  onNavigate('exam-calendar');
                 }}
-                className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs sm:text-sm font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
               >
-                <span>सभी समय-सारिणी</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                पूरा कैलेंडर →
               </a>
             </div>
 
-            <div className="rounded-xl border border-slate-200 overflow-x-auto">
+            {/* Mobile Stacked Calendar Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {calendarPosts.slice(0, 6).map((post) => (
+                <a
+                  key={post.id}
+                  href={`/job/${post.slug}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSelectPost(post.slug);
+                  }}
+                  className="py-3 block group"
+                >
+                  <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-2">
+                    {post.titleHindi || post.title}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">{post.organization}</div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs tabular-nums">
+                    {post.applicationLastDate && (
+                      <span className="text-slate-700">
+                        अंतिम तिथि: <strong className="text-red-700">{post.applicationLastDate}</strong>
+                      </span>
+                    )}
+                    {post.examDate && (
+                      <span className="text-slate-700">
+                        परीक्षा: <strong className="text-[#0f2b5b]">{post.examDate}</strong>
+                      </span>
+                    )}
+                  </div>
+                </a>
+              ))}
+            </div>
+
+            {/* Tablet & Desktop Table */}
+            <div className="hidden md:block rounded-lg border border-slate-200 overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-100 text-slate-800 font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-4">भर्ती / परीक्षा का नाम</th>
-                    <th className="py-3 px-4">विभाग / आयोग</th>
-                    <th className="py-3 px-4">आवेदन अंतिम तिथि</th>
-                    <th className="py-3 px-4">परीक्षा तिथि / स्थिति</th>
-                    <th className="py-3 px-4 text-right">विवरण</th>
+                    <th className="py-2.5 px-4">भर्ती / परीक्षा का नाम</th>
+                    <th className="py-2.5 px-4">विभाग / आयोग</th>
+                    <th className="py-2.5 px-4">अंतिम तिथि</th>
+                    <th className="py-2.5 px-4">परीक्षा तिथि</th>
+                    <th className="py-2.5 px-4 text-right">विवरण</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-150">
-                  {calendarPosts.map(post => (
+                <tbody className="divide-y divide-slate-100">
+                  {calendarPosts.map((post) => (
                     <tr key={post.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 font-bold text-slate-900">
+                      <td className="py-3 px-4 font-semibold text-slate-900 max-w-xs">
                         <a
                           href={`/job/${post.slug}`}
                           onClick={(e) => {
                             e.preventDefault();
                             onSelectPost(post.slug);
                           }}
-                          className="hover:text-blue-700 cursor-pointer line-clamp-1 block"
+                          className="hover:text-[#1d4ed8] line-clamp-1 block"
                         >
                           {post.titleHindi || post.title}
                         </a>
                       </td>
-                      <td className="py-3 px-4 text-slate-700 font-medium">
-                        {post.organization}
+                      <td className="py-3 px-4 text-slate-600">{post.organization || '—'}</td>
+                      <td className="py-3 px-4 font-semibold tabular-nums text-red-700">
+                        {post.applicationLastDate || '—'}
                       </td>
-                      <td className="py-3 px-4 font-bold text-red-600">
-                        {post.applicationLastDate || 'शीघ्र उपलब्ध'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-900">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          <Clock className="w-3 h-3" />
-                          <span>{post.examDate || 'शीघ्र घोषित'}</span>
-                        </span>
+                      <td className="py-3 px-4 font-medium tabular-nums text-slate-800">
+                        {post.examDate || 'घोषित नहीं'}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <a
@@ -541,9 +819,9 @@ export const HomeView: React.FC<Props> = ({
                             e.preventDefault();
                             onSelectPost(post.slug);
                           }}
-                          className="inline-block px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
                         >
-                          देखें →
+                          विवरण →
                         </a>
                       </td>
                     </tr>
@@ -556,382 +834,330 @@ export const HomeView: React.FC<Props> = ({
       )}
 
       {/* =========================================================================
-          7. GOVERNMENT SCHEMES (सरकारी योजनाएँ)
+          10. ANSWER KEYS & SYLLABUS
           ========================================================================= */}
-      <section aria-label="Government Schemes" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-150 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center font-bold shadow-2xs">
-                <Landmark className="w-5 h-5 text-rose-700" />
+      <section aria-label="Answer Keys and Syllabus" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Answer Keys */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                  <h2 className="text-base font-bold text-slate-900">उत्तर कुंजी (Answer Keys)</h2>
+                </div>
+                <a
+                  href="/answer-keys"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('answer-keys');
+                  }}
+                  className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                >
+                  सभी देखें →
+                </a>
               </div>
-              <div>
-                <h3 className="font-extrabold text-base sm:text-lg text-slate-900">
-                  मध्य प्रदेश सरकारी योजनाएं 2026 (MP Government Welfare Schemes)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  लाड़ली बहना, संबल योजना, सीखो-कमाओ एवं अन्य प्रमुख जनकल्याणकारी योजनाएं
+
+              {latestAnswerKeys.length > 0 ? (
+                <div className="divide-y divide-slate-100">
+                  {latestAnswerKeys.slice(0, 5).map((post) => (
+                    <a
+                      key={post.id}
+                      href={`/job/${post.slug}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onSelectPost(post.slug);
+                      }}
+                      className="py-2.5 flex items-center justify-between gap-3 group"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-1">
+                          {post.titleHindi || post.title}
+                        </div>
+                        {post.organization && (
+                          <div className="text-xs text-slate-500 mt-0.5 truncate">{post.organization}</div>
+                        )}
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-6 text-xs sm:text-sm text-slate-500 text-center">
+                  नई उत्तर कुंजी जारी होते ही यहाँ प्रकाशित की जाएगी।
                 </p>
-              </div>
+              )}
             </div>
-            <a
-              href="/category/sarkari-yojana"
-              onClick={(e) => {
-                e.preventDefault();
-                trackCategoryClick('sarkari-yojana', 'सरकारी योजनाएं', 'home_section_link');
-                onNavigate('category/sarkari-yojana');
-              }}
-              className="text-xs font-bold text-rose-700 hover:text-rose-900 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <span>सभी योजनाएं</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {(schemePosts.length > 0 ? schemePosts.slice(0, 4) : defaultSchemes).map((item: any) => (
-              <div
-                key={item.id}
-                className="bg-slate-50/70 border border-slate-200 hover:border-rose-400 rounded-xl p-4 transition-all hover:shadow-xs flex flex-col justify-between"
-              >
-                <div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 uppercase tracking-wider mb-2 inline-block">
-                    कल्याणकारी योजना
-                  </span>
-                  <h4 className="font-bold text-sm text-slate-900 leading-snug mb-1">
-                    {item.titleHindi || item.title}
-                  </h4>
-                  <p className="text-xs text-slate-600 font-medium mb-2.5">
-                    {item.subtitle || item.organization || 'मध्य प्रदेश शासन'}
-                  </p>
-                  <div className="space-y-1.5 text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-150 mb-3">
-                    <div>
-                      <span className="text-slate-500 text-[11px]">लाभ: </span>
-                      <strong className="text-emerald-700">{item.benefit || item.salary || 'आर्थिक व सामाजिक सुरक्षा सहायता'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 text-[11px]">पात्रता: </span>
-                      <span className="text-slate-800">{item.eligibility || item.qualification || 'मध्य प्रदेश के मूल निवासी'}</span>
-                    </div>
-                  </div>
+          {/* Syllabus */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <FileCheck2 className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                  <h2 className="text-base font-bold text-slate-900">परीक्षा पाठ्यक्रम (Syllabus &amp; Pattern)</h2>
                 </div>
-
-                {item.slug ? (
-                  <a
-                    href={`/job/${item.slug}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onSelectPost(item.slug);
-                    }}
-                    className="w-full py-1.5 text-center text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <span>योजना विवरण व आवेदन</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </a>
-                ) : (
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-1.5 text-center text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center justify-center gap-1"
-                  >
-                    <span>आधिकारिक पोर्टल</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
+                <a
+                  href="/category/syllabus"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('category/syllabus');
+                  }}
+                  className="text-xs font-semibold text-[#1d4ed8] hover:underline whitespace-nowrap"
+                >
+                  सभी देखें →
+                </a>
               </div>
+
+              {syllabusPosts.length > 0 ? (
+                <div className="divide-y divide-slate-100">
+                  {syllabusPosts.slice(0, 5).map((post) => (
+                    <a
+                      key={post.id}
+                      href={`/job/${post.slug}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onSelectPost(post.slug);
+                      }}
+                      className="py-2.5 flex items-center justify-between gap-3 group"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 group-hover:text-[#1d4ed8] line-clamp-1">
+                          {post.titleHindi || post.title}
+                        </div>
+                        {post.organization && (
+                          <div className="text-xs text-slate-500 mt-0.5 truncate">{post.organization}</div>
+                        )}
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#1d4ed8] shrink-0" aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-6 text-xs sm:text-sm text-slate-500 text-center">
+                  परीक्षा पाठ्यक्रम अपडेट होते ही यहाँ उपलब्ध होंगे।
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =========================================================================
+          11. QUALIFICATION-BASED JOBS (Strictly Derived from Real Post Qualifications)
+          ========================================================================= */}
+      <section aria-label="Qualification Based Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                योग्यता के अनुसार नौकरी खोजें (Jobs by Qualification)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                अपनी शैक्षणिक योग्यता चुनकर उपयुक्त सरकारी भर्तियां देखें
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            {qualificationStats.map((q) => (
+              <a
+                key={q.key}
+                href={`/jobs?qualification=${q.key}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`jobs?qualification=${q.key}`);
+                }}
+                className="p-3 rounded-xl border border-slate-200 hover:border-[#1d4ed8] bg-slate-50/70 hover:bg-blue-50/40 transition-colors text-center group"
+              >
+                <div className="text-sm font-bold text-slate-900 group-hover:text-[#1d4ed8]">
+                  {q.shortLabel}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{q.labelEnglish}</div>
+                {q.count > 0 && (
+                  <div className="text-[11px] font-semibold text-[#0f2b5b] tabular-nums mt-1.5">
+                    {q.count} सक्रिय
+                  </div>
+                )}
+              </a>
             ))}
           </div>
         </div>
       </section>
 
       {/* =========================================================================
-          8. PREVIOUS YEAR PAPERS & 9. SYLLABUS SECTION
+          12. WHATSAPP & TELEGRAM ALERTS (Rendered ONLY if Real Channels Configured)
           ========================================================================= */}
-      <section aria-label="Study Material and Syllabus" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          
-          {/* Previous Year Papers Column */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+      {(whatsappUrl || telegramUrl) && (
+        <section aria-label="Job Alert Channels" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-[#0f2b5b] text-white rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-150 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold shadow-2xs">
-                    <BookOpen className="w-5 h-5 text-indigo-700" />
-                  </div>
-                  <div>
-                    <h3 className="font-extrabold text-base text-slate-900">
-                      पिछले वर्षों के प्रश्न पत्र (Previous Year Papers)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      MPPSC, व्यापम, पुलिस एवं पटवारी के पिछले वर्षों के हल प्रश्न पत्र
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {(previousPaperPosts.length > 0 ? previousPaperPosts.slice(0, 4) : defaultPapers).map((paper: any) => (
-                  <a
-                    key={paper.id}
-                    href={paper.slug ? `/job/${paper.slug}` : `/${paper.categoryRoute || 'category/previous-papers'}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (paper.slug) {
-                        onSelectPost(paper.slug);
-                      } else {
-                        onNavigate(paper.categoryRoute || 'category/previous-papers');
-                      }
-                    }}
-                    className="p-3 bg-slate-50/70 hover:bg-indigo-50/40 border border-slate-200 hover:border-indigo-300 rounded-xl transition-all cursor-pointer group flex items-start justify-between gap-3 block"
-                  >
-                    <div className="min-w-0">
-                      <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-indigo-700 leading-snug line-clamp-1">
-                        {paper.titleHindi || paper.title}
-                      </h4>
-                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500">
-                        <span className="font-semibold text-slate-700">{paper.dept || paper.organization || 'मध्य प्रदेश परीक्षा बोर्ड'}</span>
-                        <span>•</span>
-                        <span className="text-indigo-700 font-bold">{paper.years || 'PDF उपलब्ध'}</span>
-                      </div>
-                    </div>
-                    <span className="p-1.5 rounded-lg bg-white border border-slate-200 group-hover:border-indigo-400 text-indigo-600 shrink-0 shadow-2xs">
-                      <Download className="w-4 h-4" />
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
-              <a
-                href="/category/previous-papers"
-                onClick={(e) => {
-                  e.preventDefault();
-                  trackCategoryClick('previous-papers', 'पिछले वर्ष के प्रश्न पत्र', 'home_section_link');
-                  onNavigate('category/previous-papers');
-                }}
-                className="text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>सभी प्रश्न पत्र संग्रह देखें</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          {/* Detailed Syllabus Column */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-150 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold shadow-2xs">
-                    <FileCheck2 className="w-5 h-5 text-teal-700" />
-                  </div>
-                  <div>
-                    <h3 className="font-extrabold text-base text-slate-900">
-                      विस्तृत परीक्षा पाठ्यक्रम (Detailed Syllabus & Pattern)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      नवीनतम अंक योजना, विषयवार पाठ्यक्रम एवं चयन प्रक्रिया
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {(syllabusPosts.length > 0 ? syllabusPosts.slice(0, 4) : defaultSyllabus).map((syl: any) => (
-                  <a
-                    key={syl.id}
-                    href={syl.slug ? `/job/${syl.slug}` : `/${syl.categoryRoute || 'category/syllabus'}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (syl.slug) {
-                        onSelectPost(syl.slug);
-                      } else {
-                        onNavigate(syl.categoryRoute || 'category/syllabus');
-                      }
-                    }}
-                    className="p-3 bg-slate-50/70 hover:bg-teal-50/40 border border-slate-200 hover:border-teal-300 rounded-xl transition-all cursor-pointer group flex items-start justify-between gap-3 block"
-                  >
-                    <div className="min-w-0">
-                      <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-teal-800 leading-snug line-clamp-1">
-                        {syl.titleHindi || syl.title}
-                      </h4>
-                      <p className="text-[11px] text-slate-600 mt-1 line-clamp-1">
-                        {syl.details || syl.examPattern || syl.syllabus || 'अंक विभाजन एवं विषय सूची'}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0 mt-1" />
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
-              <a
-                href="/category/syllabus"
-                onClick={(e) => {
-                  e.preventDefault();
-                  trackCategoryClick('syllabus', 'परीक्षा पाठ्यक्रम', 'home_section_link');
-                  onNavigate('category/syllabus');
-                }}
-                className="text-xs font-bold text-teal-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>सभी परीक्षाओं का सिलेबस देखें</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* =========================================================================
-          10. SEO/INFORMATIONAL CONTENT (Crawlable Rich Text for Google Indexing)
-          ========================================================================= */}
-      <section aria-label="SEO Informational Guide" className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8 shadow-xs space-y-6">
-          
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-blue-50 text-blue-800 text-xs font-bold mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              <span>मार्गदर्शिका • MP Govt Recruitment Guide</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 leading-snug mb-3">
-              मध्य प्रदेश सरकारी नौकरी एवं भर्ती परीक्षाएं 2026: एक संपूर्ण परिचय
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              मध्य प्रदेश में शासकीय सेवा में चयन हेतु राज्य सरकार द्वारा विभिन्न आयोगों और भर्ती मंडलों के माध्यम से वर्ष भर पारदर्शी परीक्षाएं आयोजित की जाती हैं। <strong>MP Exam Update (mpexamupdates.in)</strong> पोर्टल का उद्देश्य प्रदेश के लाखों अभ्यर्थियों तक नवीनतम विज्ञप्तियों, आवेदन प्रक्रियाओं, प्रवेश पत्रों और परीक्षा परिणामों की आधिकारिक व सटीक जानकारी बिना किसी भ्रामक विज्ञापन के समय पर पहुंचाना है।
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div className="p-4 rounded-xl border border-slate-150 bg-slate-50/60">
-              <h3 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2 mb-2">
-                <Award className="w-4 h-4 text-blue-700 shrink-0" />
-                <a
-                  href="/category/mppsc"
-                  onClick={(e) => { e.preventDefault(); onNavigate('category/mppsc'); }}
-                  className="hover:text-blue-700 hover:underline"
-                >
-                  1. मध्य प्रदेश लोक सेवा आयोग (MPPSC इंदौर)
-                </a>
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                MPPSC द्वारा राज्य प्रशासनिक सेवा (डिप्टी कलेक्टर), राज्य पुलिस सेवा (डीएसपी), वाणिज्यिक कर अधिकारी, वन सेवा एवं सहायक प्राध्यापक पदों हेतु राज्य सेवा परीक्षा आयोजित की जाती है। परीक्षा तीन चरणों — प्रारंभिक, मुख्य एवं साक्षात्कार में संपन्न होती है।
+              <h2 className="text-base sm:text-lg font-bold text-white">
+                तुरंत सरकारी नौकरी और रिजल्ट अलर्ट पाएं
+              </h2>
+              <p className="text-xs sm:text-sm text-blue-100 mt-1">
+                आधिकारिक नोटिफिकेशन, एडमिट कार्ड और अंतिम तिथि रिमाइंडर सीधे अपने मोबाइल पर प्राप्त करें।
               </p>
             </div>
-
-            <div className="p-4 rounded-xl border border-slate-150 bg-slate-50/60">
-              <h3 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2 mb-2">
-                <FileText className="w-4 h-4 text-amber-700 shrink-0" />
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {whatsappUrl && (
                 <a
-                  href="/category/mpesb"
-                  onClick={(e) => { e.preventDefault(); onNavigate('category/mpesb'); }}
-                  className="hover:text-blue-700 hover:underline"
-                >
-                  2. म.प्र. कर्मचारी चयन मंडल (MPESB / व्यापम भोपाल)
-                </a>
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                MPESB तृतीय एवं चतुर्थ श्रेणी के गैर-राजपत्रित पदों जैसे पुलिस आरक्षक, पटवारी, सब-इंजीनियर, ग्रुप-2, ग्रुप-3, ग्रुप-4, जेल प्रहरी एवं प्राथमिक/माध्यमिक शिक्षक पात्रता परीक्षा (MP TET) का आयोजन करता है।
-              </p>
-            </div>
-          </div>
-
-          {/* FAQs Accordion for Candidates */}
-          <div className="pt-3 border-t border-slate-150">
-            <h3 className="font-extrabold text-base text-slate-900 mb-3 flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-blue-700" />
-              <span>अक्सर पूछे जाने वाले प्रश्न (Frequently Asked Questions)</span>
-            </h3>
-
-            <div className="space-y-2.5">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <h4 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
-                  प्र. मध्य प्रदेश सरकारी नौकरी में आवेदन हेतु रोजगार पंजीयन अनिवार्य है क्या?
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  हाँ, मध्य प्रदेश की अधिकांश भर्ती परीक्षाओं (विशेषकर MPESB एवं पुलिस भर्ती) में आवेदन करते समय अभ्यर्थी का <strong>मध्य प्रदेश रोजगार पोर्टल (mprojgar.gov.in)</strong> पर जीवित पंजीयन होना अनिवार्य होता है।
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <h4 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
-                  प्र. क्या अन्य राज्यों के उम्मीदवार भी MP की सरकारी नौकरियों में आवेदन कर सकते हैं?
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  हाँ, अन्य राज्यों के अभ्यर्थी भी सामान्य (अनारक्षित) श्रेणी के अंतर्गत आवेदन कर सकते हैं। आरक्षित श्रेणियों (SC/ST/OBC/EWS) के आरक्षण एवं आयु छूट का लाभ केवल मध्य प्रदेश के मूल निवासियों को देय होता है।
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <h4 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
-                  प्र. MPESB (व्यापम) प्रोफाइल रजिस्ट्रेशन और ई-केवाईसी कैसे करें?
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  MP Online कियोस्क अथवा ESB की आधिकारिक वेबसाइट पर आधार नंबर, फोटो, हस्ताक्षर एवं हस्तलिखित घोषणापत्र अपलोड कर प्रोफाइल पंजीयन किया जाता है। एक बार बनी प्रोफाइल आईडी से आगामी सभी परीक्षाओं में सरलता से आवेदन किया जा सकता है।
-                </p>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* =========================================================================
-          11. IMPORTANT OFFICIAL LINKS
-          ========================================================================= */}
-      {homepageSections?.importantLinks !== false && (
-        <section aria-label="Official Government Portals" className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-blue-950 text-white rounded-2xl p-4 sm:p-6 shadow-md border border-slate-800">
-            <div className="flex items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-800">
-              <div>
-                <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                  <BookmarkCheck className="w-5 h-5 text-amber-400" />
-                  <span>महत्वपूर्ण शासकीय पोर्टल लिंक (Official MP Portals)</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  मध्य प्रदेश शासन के अधिकृत भर्ती पोर्टल, परिणाम एवं पंजीयन वेबसाइट
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {importantLinks.filter(l => l.active).map((link) => (
-                <a
-                  key={link.id}
-                  href={link.url}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-3 bg-slate-800/80 hover:bg-slate-750 border border-slate-700 rounded-xl transition-all flex items-center justify-between gap-2 group"
+                  className="min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  <div className="min-w-0">
-                    <div className="font-bold text-xs sm:text-sm text-white group-hover:text-amber-300 transition-colors truncate">
-                      {link.titleHindi || link.title}
-                    </div>
-                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                      {link.url}
-                    </div>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-2xs">
-                    <span>{link.buttonLabel}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </span>
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  <span>WhatsApp चैनल जुड़ें</span>
                 </a>
-              ))}
+              )}
+              {telegramUrl && (
+                <a
+                  href={telegramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[42px] px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span>Telegram चैनल जुड़ें</span>
+                </a>
+              )}
             </div>
           </div>
         </section>
       )}
 
       {/* =========================================================================
-          12. FOOTER AD SLOT (Before App.tsx Footer)
+          13. EXAM PREPARATION RESOURCES (OMRWallah & TypingWallah)
           ========================================================================= */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4">
-        <AdSlot slot={getAd('footer_ad')} />
-      </div>
+      <section aria-label="Exam Preparation Resources" className="max-w-7xl mx-auto px-3 sm:px-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
+          <div className="mb-4">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              परीक्षा तैयारी एवं अभ्यास संसाधन (Exam Preparation Resources)
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              प्रतियोगी परीक्षाओं के लिए ओएमआर शीट अभ्यास एवं हिंदी-अंग्रेजी टाइपिंग स्पीड टेस्ट प्लेटफॉर्म
+            </p>
+          </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* OMRWallah */}
+            <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className="w-10 h-10 rounded-lg bg-[#0f2b5b] text-white flex items-center justify-center shrink-0">
+                    <ClipboardCheck className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">OMRWallah</h3>
+                    <span className="text-xs text-slate-500">omrwallah.in</span>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  MPPSC, MPESB, SSC, Police और अन्य प्रतियोगी परीक्षाओं के लिए ऑनलाइन OMR शीट प्रैक्टिस, प्रिंटेबल OMR शीट्स और समयबद्ध मॉक अभ्यास।
+                </p>
+              </div>
+              <div>
+                <a
+                  href="https://omrwallah.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#1d4ed8] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <span>OMR प्रैक्टिस शुरू करें</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            {/* TypingWallah */}
+            <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className="w-10 h-10 rounded-lg bg-[#1d4ed8] text-white flex items-center justify-center shrink-0">
+                    <Keyboard className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">TypingWallah</h3>
+                    <span className="text-xs text-slate-500">typingwallah.co.in</span>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  CPCT, MP High Court, Group-4 (सहायक ग्रेड-3), स्टेनो और SSC टाइपिंग टेस्ट के लिए हिंदी (Mangal/Kruti Dev) एवं अंग्रेजी टाइपिंग अभ्यास व स्पीड टेस्ट।
+                </p>
+              </div>
+              <div>
+                <a
+                  href="https://typingwallah.co.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-[#1d4ed8] hover:bg-[#0f2b5b] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <span>टाइपिंग टेस्ट अभ्यास करें</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =========================================================================
+          14. USEFUL SEO & CANDIDATE GUIDE
+          ========================================================================= */}
+      {homepageSections?.seoContent !== false && (
+        <section aria-label="MP Recruitment Guide" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-7 shadow-2xs space-y-5">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                मध्य प्रदेश सरकारी नौकरी एवं भर्ती परीक्षाएं: महत्वपूर्ण मार्गदर्शिका
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
+                <strong>MP Exam Updates (mpexamupdates.in)</strong> मध्य प्रदेश एवं केंद्र सरकार की भर्ती परीक्षाओं की तैयारी करने वाले उम्मीदवारों के लिए एक स्वच्छ और सुव्यवस्थित सूचना पोर्टल है। यहाँ MPPSC, MPESB (व्यापम), एमपी पुलिस, MP High Court, NHM MP, शिक्षक भर्ती (TET), रेलवे, SSC तथा बैंकिंग से संबंधित आधिकारिक विज्ञप्तियों, पात्रता मानदंड, महत्वपूर्ण तिथियों, एडमिट कार्ड और परीक्षा परिणामों की अद्यतन जानकारी उपलब्ध कराई जाती है।
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
+                  MPPSC एवं MPESB (व्यापम) परीक्षाएं
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  राज्य प्रशासनिक सेवा (डिप्टी कलेक्टर, डीएसपी) हेतु MPPSC तथा पुलिस आरक्षक, पटवारी, वनरक्षक, जेल प्रहरी, ग्रुप-2, ग्रुप-4 और शिक्षक पात्रता परीक्षाओं हेतु MPESB द्वारा नियमित भर्ती परीक्षाएं आयोजित की जाती हैं।
+                </p>
+              </div>
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
+                  आवेदन से पूर्व ध्यान रखने योग्य बातें
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  किसी भी भर्ती में ऑनलाइन आवेदन करने से पहले जीवित मध्य प्रदेश रोजगार पंजीयन, MPESB प्रोफाइल ई-केवाईसी, शैक्षणिक प्रमाण पत्र एवं आधिकारिक नियमपुस्तिका में दी गई आयु सीमा व अंतिम तिथि की जांच अवश्य करें।
+                </p>
+              </div>
+            </div>
+
+            {/* Candidate FAQs */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-[#1d4ed8]" aria-hidden="true" />
+                <span>अक्सर पूछे जाने वाले प्रश्न (FAQs)</span>
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {homepageFaqs.map((faq, idx) => (
+                  <div key={idx} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/40">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug mb-1.5">
+                      {faq.question}
+                    </h4>
+                    <p className="text-xs text-slate-600 leading-relaxed">{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
