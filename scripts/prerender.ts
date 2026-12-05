@@ -22,6 +22,7 @@ interface RouteMetadata {
   description: string;
   canonicalUrl: string;
   noindex?: boolean;
+  robotsContent?: string;
   ogType?: string;
   ogImage?: string;
   jsonLd?: object;
@@ -762,7 +763,26 @@ export async function runPrerender(): Promise<void> {
       `, canonicalCategories)
     },
 
-    // 14. 404 Page
+    // 14. Admin Panel SPA Entry (noindex, nofollow — ensures direct /admin loads return HTTP 200 on all static hosts)
+    {
+      route: 'admin',
+      title: 'Admin Login | MP Exam Update',
+      description: 'MP Exam Update CMS Admin Portal.',
+      canonicalUrl: `${BASE_URL}/admin`,
+      ogType: 'website',
+      noindex: true,
+      robotsContent: 'noindex, nofollow',
+      prerenderHtml: `
+        <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6 font-sans">
+          <div class="text-center space-y-2">
+            <h1 class="text-xl font-bold text-white">MP Exam Update — CMS Admin Panel</h1>
+            <p class="text-xs text-slate-400">एडमिन लॉगिन पोर्टल लोड हो रहा है...</p>
+          </div>
+        </div>
+      `
+    },
+
+    // 15. 404 Page
     {
       route: '404',
       title: '404 - पृष्ठ नहीं मिला (Page Not Found) | MP Exam Update',
@@ -1249,12 +1269,13 @@ export async function runPrerender(): Promise<void> {
       }
     }
 
-    // 7. Robots directive for noindex routes (e.g. 404)
+    // 7. Robots directive for noindex routes (e.g. admin, 404)
     if (meta.noindex) {
+      const robotsDirective = meta.robotsContent || 'noindex, follow';
       if (html.includes('<meta name="robots"')) {
-        html = html.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, '<meta name="robots" content="noindex, follow" />');
+        html = html.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, `<meta name="robots" content="${robotsDirective}" />`);
       } else {
-        html = html.replace('</head>', '    <meta name="robots" content="noindex, follow" />\n  </head>');
+        html = html.replace('</head>', `    <meta name="robots" content="${robotsDirective}" />\n  </head>`);
       }
     }
 

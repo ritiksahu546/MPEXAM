@@ -188,7 +188,7 @@ export const AdminLoginView: React.FC<Props> = ({ settings: _settings, onSuccess
   };
 
   return (
-    <div className="min-h-[88vh] flex items-center justify-center px-4 py-12 bg-slate-950 text-slate-100 relative selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-slate-950 text-slate-100 relative selection:bg-blue-600 selection:text-white">
       {/* Background ambient lighting */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
         <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[540px] h-[340px] bg-blue-600/10 blur-[130px] rounded-full" />

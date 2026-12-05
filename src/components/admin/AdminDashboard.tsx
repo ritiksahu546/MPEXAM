@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Post, 
   Category, 
@@ -57,6 +57,8 @@ interface Props {
   settings: SiteSettings;
   homepageSections?: HomepageSectionsConfig;
   currentUser: UserProfile | null;
+  adminSubPath?: string;
+  onAdminNavigate?: (subPath: string) => void;
   onLogin: (user: UserProfile) => void;
   onLogout: () => void;
   onSavePost: (post: Post) => Promise<void>;
@@ -77,6 +79,8 @@ interface Props {
   onNavigateHome?: () => void;
 }
 
+type AdminTab = 'dashboard' | 'posts' | 'categories' | 'tags' | 'media' | 'ads' | 'homepage' | 'settings';
+
 export const AdminDashboard: React.FC<Props> = ({
   posts,
   categories,
@@ -93,6 +97,8 @@ export const AdminDashboard: React.FC<Props> = ({
     quickCategoryGrid: true
   },
   currentUser,
+  adminSubPath = '',
+  onAdminNavigate,
   onLogout,
   onSavePost,
   onDeletePost,
@@ -109,9 +115,7 @@ export const AdminDashboard: React.FC<Props> = ({
   onNavigateHome
 }) => {
   // Navigation tabs (Requirement #3)
-  const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'posts' | 'categories' | 'tags' | 'media' | 'ads' | 'homepage' | 'settings'
-  >('dashboard');
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
 
   // Mobile sidebar state
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -119,6 +123,61 @@ export const AdminDashboard: React.FC<Props> = ({
   // Post editor modal state
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+
+  // Sync admin sub-route URLs (/admin, /admin/dashboard, /admin/posts, /admin/posts/new, /admin/posts/edit/:id, etc.)
+  useEffect(() => {
+    const cleanSub = adminSubPath.replace(/^\/+|\/+$/g, '');
+    const lowerSub = cleanSub.toLowerCase();
+
+    if (!lowerSub || lowerSub === 'login' || lowerSub === 'dashboard') {
+      setActiveTab('dashboard');
+      setIsEditorOpen(false);
+      setEditingPost(null);
+      return;
+    }
+
+    if (lowerSub === 'posts') {
+      setActiveTab('posts');
+      setIsEditorOpen(false);
+      setEditingPost(null);
+      return;
+    }
+
+    if (lowerSub === 'posts/new' || lowerSub === 'posts/create' || lowerSub === 'new-post') {
+      setActiveTab('posts');
+      setEditingPost(null);
+      setIsEditorOpen(true);
+      return;
+    }
+
+    const editMatch = cleanSub.match(/^posts\/edit\/(.+)$/i) || cleanSub.match(/^posts\/([^/]+)\/edit$/i);
+    if (editMatch && editMatch[1]) {
+      const targetId = decodeURIComponent(editMatch[1]);
+      setActiveTab('posts');
+      const matched = posts.find(p => p.id === targetId || p.slug === targetId);
+      if (matched) {
+        setEditingPost(matched);
+        setIsEditorOpen(true);
+      }
+      return;
+    }
+
+    const validTabs: AdminTab[] = ['categories', 'tags', 'media', 'ads', 'homepage', 'settings'];
+    if (validTabs.includes(lowerSub as AdminTab)) {
+      setActiveTab(lowerSub as AdminTab);
+      setIsEditorOpen(false);
+      setEditingPost(null);
+    }
+  }, [adminSubPath, posts]);
+
+  const switchTab = useCallback((tab: AdminTab) => {
+    setActiveTab(tab);
+    setIsEditorOpen(false);
+    setEditingPost(null);
+    if (onAdminNavigate) {
+      onAdminNavigate(tab === 'dashboard' ? '' : tab);
+    }
+  }, [onAdminNavigate]);
 
   // Posts list filter & search state
   const [postSearchQuery, setPostSearchQuery] = useState('');
@@ -183,11 +242,25 @@ export const AdminDashboard: React.FC<Props> = ({
   const handleOpenNewPost = () => {
     setEditingPost(null);
     setIsEditorOpen(true);
+    if (onAdminNavigate) {
+      onAdminNavigate('posts/new');
+    }
   };
 
   const handleEditPost = (post: Post) => {
     setEditingPost(post);
     setIsEditorOpen(true);
+    if (onAdminNavigate) {
+      onAdminNavigate(`posts/edit/${encodeURIComponent(post.id)}`);
+    }
+  };
+
+  const handleCloseEditor = () => {
+    setIsEditorOpen(false);
+    setEditingPost(null);
+    if (onAdminNavigate) {
+      onAdminNavigate(activeTab === 'dashboard' ? '' : activeTab);
+    }
   };
 
   const handleTogglePublish = async (post: Post) => {
@@ -338,7 +411,7 @@ export const AdminDashboard: React.FC<Props> = ({
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setActiveTab(item.id);
+                    switchTab(item.id);
                     setIsMobileSidebarOpen(false);
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
@@ -473,7 +546,7 @@ export const AdminDashboard: React.FC<Props> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('posts')}
+                    onClick={() => switchTab('posts')}
                     className="text-xs text-blue-700 font-bold hover:underline"
                   >
                     सभी देखें →
@@ -535,7 +608,7 @@ export const AdminDashboard: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('categories')}
+                  onClick={() => switchTab('categories')}
                   className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
                 >
                   <Layers className="w-4 h-4 text-purple-600" />
@@ -544,7 +617,7 @@ export const AdminDashboard: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('ads')}
+                  onClick={() => switchTab('ads')}
                   className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
                 >
                   <Megaphone className="w-4 h-4 text-amber-600" />
@@ -553,7 +626,7 @@ export const AdminDashboard: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('homepage')}
+                  onClick={() => switchTab('homepage')}
                   className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
                 >
                   <HomeIcon className="w-4 h-4 text-emerald-600" />
@@ -564,7 +637,7 @@ export const AdminDashboard: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab('posts');
+                      switchTab('posts');
                       setConfirmLatestSync(true);
                     }}
                     className="w-full py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -859,7 +932,7 @@ export const AdminDashboard: React.FC<Props> = ({
           post={editingPost}
           categories={categories}
           availableTags={tags}
-          onClose={() => setIsEditorOpen(false)}
+          onClose={handleCloseEditor}
           onSave={handleSavePostWrapper}
         />
       )}

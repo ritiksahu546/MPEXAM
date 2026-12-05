@@ -204,14 +204,23 @@ export default function App() {
 
   // Compute canonical path-based route from browser location
   const currentRoute = useMemo(() => {
-    const rawPath = location.pathname.replace(/^\//, '');
+    const rawPath = location.pathname.replace(/^\/+/, '');
     let cleanPath = rawPath.split('?')[0].replace(/\/+$/, '');
-    if (cleanPath.startsWith('category/')) {
-      const slug = cleanPath.replace(/^category\//, '');
+    if (cleanPath.toLowerCase().startsWith('category/')) {
+      const slug = cleanPath.replace(/^category\//i, '');
       cleanPath = `category/${normalizeCategorySlug(slug)}`;
     }
     return cleanPath || 'home';
   }, [location.pathname]);
+
+  const lowerRoute = currentRoute.toLowerCase();
+  const isAdminRoute = lowerRoute === 'admin' || lowerRoute.startsWith('admin/');
+  const isResetPasswordRoute = lowerRoute === 'reset-password' || lowerRoute.startsWith('reset-password/');
+  const adminSubPath = useMemo(() => {
+    if (!isAdminRoute) return '';
+    const slashIdx = currentRoute.indexOf('/');
+    return slashIdx === -1 ? '' : currentRoute.slice(slashIdx + 1);
+  }, [isAdminRoute, currentRoute]);
 
   // Normalize legacy category, singular->plural aliases & hash URLs
   useEffect(() => {
@@ -276,7 +285,10 @@ export default function App() {
         const slug = clean.replace(/^category\//, '');
         const normalizedSlug = normalizeCategorySlug(slug);
         routerNavigate(`/category/${normalizedSlug}`, { replace: true });
-      } else if (['jobs', 'admit-cards', 'results', 'answer-keys', 'categories', 'admin', 'about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap', 'search'].includes(clean.split('?')[0])) {
+      } else if (clean.toLowerCase() === 'admin' || clean.toLowerCase().startsWith('admin/')) {
+        const sub = clean.length > 5 ? clean.slice(5) : '';
+        routerNavigate(`/admin${sub}`, { replace: true });
+      } else if (['jobs', 'admit-cards', 'results', 'answer-keys', 'categories', 'about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap', 'search'].includes(clean.split('?')[0].toLowerCase())) {
         routerNavigate(`/${clean}`, { replace: true });
       } else if (clean === 'home' || clean === '') {
         routerNavigate('/', { replace: true });
@@ -579,9 +591,9 @@ export default function App() {
   // Route Dispatcher
   const renderCurrentView = () => {
     // 1. Password Reset View (Firebase Auth Action Code)
-    if (currentRoute === 'reset-password') {
+    if (isResetPasswordRoute) {
       return (
-        <Suspense fallback={<LoadingSkeleton />}>
+        <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 text-sm">लोड हो रहा है...</div>}>
           <ResetPasswordView
             oobCode={resetCode}
             onSuccess={() => {
@@ -601,11 +613,11 @@ export default function App() {
       );
     }
 
-    // 2. Admin Panel / Admin Login
-    if (currentRoute === 'admin') {
+    // 2. Admin Panel / Admin Login (/admin and all /admin/* sub-routes)
+    if (isAdminRoute) {
       if (!currentUser) {
         return (
-          <Suspense fallback={<LoadingSkeleton />}>
+          <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 text-sm">Admin Portal लोड हो रहा है...</div>}>
             <AdminLoginView
               settings={settings}
               onSuccess={handleLogin}
@@ -616,7 +628,7 @@ export default function App() {
       }
 
       return (
-        <Suspense fallback={<LoadingSkeleton />}>
+        <Suspense fallback={<div className="min-h-screen bg-slate-100 flex items-center justify-center text-slate-600 text-sm">Admin Dashboard लोड हो रहा है...</div>}>
           <AdminDashboard
             posts={posts}
             categories={categories}
@@ -626,6 +638,11 @@ export default function App() {
             settings={settings}
             homepageSections={homepageSections}
             currentUser={currentUser}
+            adminSubPath={adminSubPath}
+            onAdminNavigate={(subPath) => {
+              const cleanSub = subPath.replace(/^\/+/, '');
+              routerNavigate(cleanSub ? `/admin/${cleanSub}` : '/admin');
+            }}
             onLogin={handleLogin}
             onLogout={handleLogout}
             onSavePost={handleSavePost}
@@ -992,17 +1009,17 @@ export default function App() {
     );
   };
 
-  // If viewing admin dashboard while authenticated, render full-screen admin experience
-  if (currentRoute === 'admin' && currentUser) {
+  // Render full-screen admin experience for both login and authenticated dashboard on /admin and /admin/*
+  if (isAdminRoute) {
     return (
-      <div className="min-h-screen bg-slate-100 font-sans antialiased text-slate-900">
+      <div className={currentUser ? 'min-h-screen bg-slate-100 font-sans antialiased text-slate-900' : 'min-h-screen bg-slate-950 font-sans antialiased text-slate-100'}>
         {renderCurrentView()}
       </div>
     );
   }
 
   // If viewing reset password, render full-screen secure experience
-  if (currentRoute === 'reset-password') {
+  if (isResetPasswordRoute) {
     return (
       <div className="min-h-screen bg-slate-950 font-sans antialiased text-slate-100">
         {renderCurrentView()}
