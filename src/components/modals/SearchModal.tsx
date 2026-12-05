@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Search, X, Clock, ArrowRight, Building2, AlertCircle, Calendar } from 'lucide-react';
 import { Post } from '../../types';
-import { trackSiteSearch } from '../../utils/analytics';
+import {
+  trackSiteSearch,
+  trackSearchSubmit,
+  trackJobCardClick,
+  trackFilterClick
+} from '../../utils/analytics';
 import { getDeadlineInfo, getPostTypeMeta } from '../../utils/deadlineStatus';
 
 interface Props {
@@ -110,13 +115,15 @@ export const SearchModal: React.FC<Props> = ({
     }
   };
 
-  const handleSelect = (slug: string, termToSave?: string) => {
-    if (termToSave) {
+  const handleSelect = (post: Post, termToSave?: string) => {
+    if (termToSave && termToSave.trim()) {
       saveSearchTerm(termToSave);
+      trackSearchSubmit(termToSave, 'search_modal', filteredPosts.length, selectedType);
       trackSiteSearch(termToSave, 'search_modal', filteredPosts.length, selectedType);
     }
+    trackJobCardClick(post, 'search_modal_result');
     onClose();
-    onSelectPost(slug);
+    onSelectPost(post.slug);
   };
 
   const suggestions = [
@@ -151,8 +158,14 @@ export const SearchModal: React.FC<Props> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && filteredPosts.length > 0) {
-                handleSelect(filteredPosts[0].slug, query);
+              if (e.key === 'Enter') {
+                if (filteredPosts.length > 0) {
+                  handleSelect(filteredPosts[0], query);
+                } else if (query.trim()) {
+                  saveSearchTerm(query);
+                  trackSearchSubmit(query, 'search_modal', 0, selectedType);
+                  trackSiteSearch(query, 'search_modal', 0, selectedType);
+                }
               }
             }}
             placeholder="भर्ती, विभाग, योग्यता, MPPSC, व्यापम या एडमिट कार्ड खोजें..."
@@ -191,7 +204,10 @@ export const SearchModal: React.FC<Props> = ({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setSelectedType(tab.id)}
+              onClick={() => {
+                setSelectedType(tab.id);
+                trackFilterClick('post_type', tab.id, tab.label, 'search_modal');
+              }}
               className={`min-h-[40px] px-3 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 selectedType === tab.id
                   ? 'bg-[#0f2b5b] text-white'
@@ -281,7 +297,7 @@ export const SearchModal: React.FC<Props> = ({
                       <button
                         key={post.id}
                         type="button"
-                        onClick={() => handleSelect(post.slug, query)}
+                        onClick={() => handleSelect(post, query)}
                         className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg cursor-pointer transition-colors group flex items-start justify-between gap-3"
                       >
                         <div className="min-w-0">

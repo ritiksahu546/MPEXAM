@@ -50,9 +50,11 @@ export const SitemapView: React.FC<Props> = ({ posts, categories, onNavigate }) 
       <SEOHead
         title="SEO साइटमैप एवं Robots.txt | MP Exam Update"
         description="MP Exam Update (mpexamupdates.in) का XML साइटमैप एवं Robots.txt विन्यास।"
-        canonicalUrl="https://mpexamupdates.in/sitemap"
-        noindex={true}
-        breadcrumbs={[{ label: 'होम', url: 'https://mpexamupdates.in/' }, { label: 'SEO साइटमैप एवं Robots.txt', url: 'https://mpexamupdates.in/sitemap' }]}
+        canonicalUrl={`${DEFAULT_BASE_URL}/sitemap`}
+        breadcrumbs={[
+          { name: 'होम', item: `${DEFAULT_BASE_URL}/` },
+          { name: 'SEO साइटमैप एवं Robots.txt', item: `${DEFAULT_BASE_URL}/sitemap` }
+        ]}
       />
       <Breadcrumbs
         items={[{ label: 'SEO साइटमैप एवं Robots.txt' }]}

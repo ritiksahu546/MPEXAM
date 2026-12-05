@@ -48,12 +48,17 @@ import {
 import { isJobSaved, toggleJobSaved, BOOKMARKS_EVENT } from '../../utils/bookmarks';
 import {
   trackJobDetailView,
-  trackApplyOnlineClick,
-  trackNotificationOrPdfClick,
+  trackApplyLinkClick,
+  trackAdmitCardClick,
+  trackResultClick,
+  trackAnswerKeyClick,
+  trackNotificationPdfClick,
   trackOfficialNotificationClick,
   trackPdfDownload,
   trackJobBookmark,
   trackCategoryClick,
+  trackJobCardClick,
+  JobActionLocation,
   isPdfUrl
 } from '../../utils/analytics';
 
@@ -210,23 +215,22 @@ export const JobDetailView: React.FC<Props> = ({
       ? validNotificationUrl
       : undefined;
 
-  const trackPrimaryActionClick = (action: { href: string; kind: PrimaryActionKind }) => {
+  const trackPrimaryActionClick = (
+    action: { href: string; kind: PrimaryActionKind; label: string },
+    location: JobActionLocation
+  ) => {
     if (action.kind === 'apply') {
-      trackApplyOnlineClick(post, 'job_detail_top_cta');
+      trackApplyLinkClick(post, action.href, location, action.label);
+    } else if (action.kind === 'admit_card') {
+      trackAdmitCardClick(post, action.href, location, action.label);
+    } else if (action.kind === 'result') {
+      trackResultClick(post, action.href, location, action.label);
+    } else if (action.kind === 'answer_key') {
+      trackAnswerKeyClick(post, action.href, location, action.label);
     } else if (action.kind === 'pdf') {
-      trackNotificationOrPdfClick(post, action.href, 'job_detail_top_cta');
-    } else if (isPdfUrl(action.href)) {
-      const pdfDocType =
-        action.kind === 'admit_card'
-          ? 'admit_card_pdf'
-          : action.kind === 'result'
-            ? 'result_pdf'
-            : action.kind === 'answer_key'
-              ? 'answer_key_pdf'
-              : 'official_notification';
-      trackPdfDownload(post, action.href, pdfDocType, 'job_detail_top_cta');
+      trackNotificationPdfClick(post, action.href, location, action.label);
     } else {
-      trackOfficialNotificationClick(post, action.href, action.kind, 'job_detail_top_cta');
+      trackOfficialNotificationClick(post, action.href, 'official_website', location, action.label);
     }
   };
 
@@ -448,10 +452,10 @@ export const JobDetailView: React.FC<Props> = ({
     <div className={`max-w-7xl mx-auto px-3 sm:px-4 space-y-6 ${primaryAction ? 'pb-20 md:pb-0' : ''}`}>
       {/* Dynamic SEO Head & Structured Data */}
       <SEOHead
-        title={post.seoTitle || primaryTitle}
+        title={(post.seoTitle || '').trim() || primaryTitle}
         description={
-          post.seoDescription ||
-          post.excerpt ||
+          (post.seoDescription || '').trim() ||
+          (post.excerpt || '').trim() ||
           `${primaryTitle} - पात्रता, आयु सीमा, चयन प्रक्रिया, महत्वपूर्ण तिथियां, आवेदन शुल्क एवं आधिकारिक अधिसूचना।`
         }
         keywords={
@@ -460,8 +464,9 @@ export const JobDetailView: React.FC<Props> = ({
             : (post.tags || []).join(', ')
         }
         canonicalUrl={canonicalPathUrl}
+        noindex={false}
         ogType="article"
-        ogImage={post.featuredImage}
+        ogImage={validFeaturedImage || `${DEFAULT_BASE_URL}/og-banner.svg`}
         publishedTime={post.publishedAt || post.createdAt}
         modifiedTime={post.updatedAt || post.publishedAt || post.createdAt}
         breadcrumbs={[
@@ -600,7 +605,7 @@ export const JobDetailView: React.FC<Props> = ({
                   href={primaryAction.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => trackPrimaryActionClick(primaryAction)}
+                  onClick={() => trackPrimaryActionClick(primaryAction, 'job_detail_top_cta')}
                   className="flex-1 min-w-[210px] min-h-[48px] px-5 py-3 bg-[#15803d] hover:bg-[#166534] text-white font-bold rounded-lg text-sm sm:text-[15px] inline-flex items-center justify-center gap-2 transition-colors shadow-2xs"
                 >
                   <span>{primaryAction.label}</span>
@@ -612,7 +617,9 @@ export const JobDetailView: React.FC<Props> = ({
                   href={secondaryPdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => trackNotificationOrPdfClick(post, secondaryPdfUrl, 'job_detail_top_cta')}
+                  onClick={() =>
+                    trackNotificationPdfClick(post, secondaryPdfUrl, 'job_detail_top_cta', 'आधिकारिक नोटिफिकेशन (PDF)')
+                  }
                   className="flex-1 min-w-[190px] min-h-[48px] px-4 py-3 bg-[#0f2b5b] hover:bg-[#163a75] text-white font-semibold rounded-lg text-sm inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -990,13 +997,9 @@ export const JobDetailView: React.FC<Props> = ({
                       href={validAdmitCardLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => {
-                        if (isPdfUrl(validAdmitCardLink)) {
-                          trackPdfDownload(post, validAdmitCardLink, 'admit_card_pdf', 'job_detail_links_table');
-                        } else {
-                          trackOfficialNotificationClick(post, validAdmitCardLink, 'admit_card', 'job_detail_links_table');
-                        }
-                      }}
+                      onClick={() =>
+                        trackAdmitCardClick(post, validAdmitCardLink, 'job_detail_links_table', 'Download Admit Card')
+                      }
                       className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 font-bold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
                         isAdmitCard
                           ? 'bg-[#15803d] hover:bg-[#166534] text-white'
@@ -1018,13 +1021,9 @@ export const JobDetailView: React.FC<Props> = ({
                       href={validResultLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => {
-                        if (isPdfUrl(validResultLink)) {
-                          trackPdfDownload(post, validResultLink, 'result_pdf', 'job_detail_links_table');
-                        } else {
-                          trackOfficialNotificationClick(post, validResultLink, 'result', 'job_detail_links_table');
-                        }
-                      }}
+                      onClick={() =>
+                        trackResultClick(post, validResultLink, 'job_detail_links_table', 'Check Result')
+                      }
                       className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 font-bold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
                         isResult
                           ? 'bg-[#15803d] hover:bg-[#166534] text-white'
@@ -1046,13 +1045,9 @@ export const JobDetailView: React.FC<Props> = ({
                       href={validAnswerKeyLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => {
-                        if (isPdfUrl(validAnswerKeyLink)) {
-                          trackPdfDownload(post, validAnswerKeyLink, 'answer_key_pdf', 'job_detail_links_table');
-                        } else {
-                          trackOfficialNotificationClick(post, validAnswerKeyLink, 'answer_key', 'job_detail_links_table');
-                        }
-                      }}
+                      onClick={() =>
+                        trackAnswerKeyClick(post, validAnswerKeyLink, 'job_detail_links_table', 'Download Answer Key')
+                      }
                       className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 font-bold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
                         isAnswerKey
                           ? 'bg-[#15803d] hover:bg-[#166534] text-white'
@@ -1080,7 +1075,9 @@ export const JobDetailView: React.FC<Props> = ({
                         href={validApplyLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => trackApplyOnlineClick(post, 'job_detail_links_table')}
+                        onClick={() =>
+                          trackApplyLinkClick(post, validApplyLink, 'job_detail_links_table', 'Apply Online')
+                        }
                         className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap"
                       >
                         <span>Apply Online</span>
@@ -1099,7 +1096,9 @@ export const JobDetailView: React.FC<Props> = ({
                       href={validNotificationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => trackNotificationOrPdfClick(post, validNotificationUrl, 'job_detail_links_table')}
+                      onClick={() =>
+                        trackNotificationPdfClick(post, validNotificationUrl, 'job_detail_links_table', 'डाउनलोड PDF')
+                      }
                       className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#0f2b5b] hover:bg-[#163a75] text-white font-semibold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap"
                     >
                       <Download className="w-4 h-4" aria-hidden="true" />
@@ -1118,7 +1117,13 @@ export const JobDetailView: React.FC<Props> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() =>
-                        trackOfficialNotificationClick(post, validOfficialWebsite, 'official_website', 'job_detail_links_table')
+                        trackOfficialNotificationClick(
+                          post,
+                          validOfficialWebsite,
+                          'official_website',
+                          'job_detail_links_table',
+                          'Official Website'
+                        )
                       }
                       className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0f2b5b] font-bold px-4 py-2 rounded-lg text-sm border border-slate-300 transition-colors whitespace-nowrap"
                     >
@@ -1276,7 +1281,7 @@ export const JobDetailView: React.FC<Props> = ({
                   href={primaryAction.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => trackPrimaryActionClick(primaryAction)}
+                  onClick={() => trackPrimaryActionClick(primaryAction, 'job_detail_sidebar_cta')}
                   className="w-full min-h-[44px] bg-[#15803d] hover:bg-[#166534] text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 px-3 py-2.5 transition-colors text-center"
                 >
                   <span>{primaryAction.label}</span>
@@ -1288,7 +1293,9 @@ export const JobDetailView: React.FC<Props> = ({
                   href={secondaryPdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => trackNotificationOrPdfClick(post, secondaryPdfUrl, 'job_detail_top_cta')}
+                  onClick={() =>
+                    trackNotificationPdfClick(post, secondaryPdfUrl, 'job_detail_sidebar_cta', 'नोटिफिकेशन डाउनलोड (PDF)')
+                  }
                   className="w-full min-h-[44px] bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 px-3 py-2.5 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1316,6 +1323,7 @@ export const JobDetailView: React.FC<Props> = ({
               href={`/job/${prevPost.slug}`}
               onClick={(e) => {
                 e.preventDefault();
+                trackJobCardClick(prevPost, 'job_detail_prev_next');
                 onSelectPost(prevPost.slug);
               }}
               className="bg-white p-4 rounded-xl border border-slate-200 hover:border-[#0f2b5b] transition-colors block group"
@@ -1336,6 +1344,7 @@ export const JobDetailView: React.FC<Props> = ({
               href={`/job/${nextPost.slug}`}
               onClick={(e) => {
                 e.preventDefault();
+                trackJobCardClick(nextPost, 'job_detail_prev_next');
                 onSelectPost(nextPost.slug);
               }}
               className="bg-white p-4 rounded-xl border border-slate-200 hover:border-[#0f2b5b] transition-colors block sm:text-right group"
@@ -1387,7 +1396,7 @@ export const JobDetailView: React.FC<Props> = ({
             href={primaryAction.href}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackPrimaryActionClick(primaryAction)}
+            onClick={() => trackPrimaryActionClick(primaryAction, 'job_detail_mobile_sticky')}
             className="w-full min-h-[44px] bg-[#15803d] hover:bg-[#166534] text-white font-bold rounded-lg text-sm flex items-center justify-center gap-2 px-3"
           >
             <span className="truncate">{primaryAction.label}</span>

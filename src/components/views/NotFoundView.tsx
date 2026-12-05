@@ -3,6 +3,8 @@ import { Post, Category } from '../../types';
 import { SEOHead } from '../common/SEOHead';
 import { Breadcrumbs } from '../common/Breadcrumbs';
 import { Search, Home, Briefcase, FileText, CheckCircle, ArrowRight, AlertTriangle } from 'lucide-react';
+import { DEFAULT_BASE_URL } from '../../utils/sitemapGenerator';
+import { trackJobCardClick, trackSearchSubmit, trackSiteSearch } from '../../utils/analytics';
 
 interface Props {
   posts: Post[];
@@ -21,8 +23,11 @@ export const NotFoundView: React.FC<Props> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchTerm.trim()) {
-      onNavigate(`search?q=${encodeURIComponent(searchTerm.trim())}`);
+    const trimmed = searchTerm.trim();
+    if (trimmed) {
+      trackSearchSubmit(trimmed, 'not_found_search');
+      trackSiteSearch(trimmed, 'not_found_search');
+      onNavigate(`search?q=${encodeURIComponent(trimmed)}`);
     }
   };
 
@@ -33,9 +38,9 @@ export const NotFoundView: React.FC<Props> = ({
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-6 space-y-6">
       <SEOHead
-        title="404 - पृष्ठ नहीं मिला (Page Not Found) | MP Exam Updates"
+        title="404 - पृष्ठ नहीं मिला (Page Not Found) | MP Exam Update"
         description="क्षमा करें, आपके द्वारा खोजा गया पृष्ठ उपलब्ध नहीं है या हटा दिया गया है। नवीनतम एमपी सरकारी नौकरी एवं परीक्षा अपडेट देखें।"
-        canonicalUrl="https://mpexamupdates.in/404"
+        canonicalUrl={`${DEFAULT_BASE_URL}/404`}
         noindex={true}
       />
 
@@ -152,7 +157,10 @@ export const NotFoundView: React.FC<Props> = ({
             {latestPosts.map((post) => (
               <div
                 key={post.id}
-                onClick={() => onSelectPost(post.slug || post.id)}
+                onClick={() => {
+                  trackJobCardClick(post, 'not_found_latest');
+                  onSelectPost(post.slug || post.id);
+                }}
                 className="p-3 rounded-xl border border-slate-150 hover:border-blue-400 bg-slate-50 hover:bg-white cursor-pointer transition-all flex flex-col justify-between"
               >
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:text-blue-700">

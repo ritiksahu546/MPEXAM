@@ -72,6 +72,14 @@ export const AdminLoginView: React.FC<Props> = ({ settings: _settings, onSuccess
   }, [onSuccess]);
 
   useEffect(() => {
+    document.title = 'Admin Login | MP Exam Update';
+    let robots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = 'noindex, nofollow';
     checkActiveSession();
   }, [checkActiveSession]);
 

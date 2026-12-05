@@ -19,11 +19,29 @@ declare global {
 
 const EXCLUDED_ROUTE_PREFIXES = ['/admin', '/reset-password'];
 
-// Deduplication state to avoid duplicate hits in React StrictMode or rapid re-renders
+// Deduplication state to avoid duplicate hits in React StrictMode or rapid re-renders/clicks
 let lastTrackedPageKey = '';
 let lastTrackedPageTs = 0;
 let lastTrackedSearchKey = '';
 let lastTrackedSearchTs = 0;
+let lastTrackedSearchSubmitKey = '';
+let lastTrackedSearchSubmitTs = 0;
+const recentEventTimestamps = new Map<string, number>();
+
+function shouldSkipDuplicateEvent(dedupKey: string, windowMs = 400): boolean {
+  const now = Date.now();
+  const prev = recentEventTimestamps.get(dedupKey);
+  if (prev !== undefined && now - prev < windowMs) {
+    return true;
+  }
+  recentEventTimestamps.set(dedupKey, now);
+  if (recentEventTimestamps.size > 100) {
+    for (const [k, ts] of recentEventTimestamps.entries()) {
+      if (now - ts > 5000) recentEventTimestamps.delete(k);
+    }
+  }
+  return false;
+}
 
 /**
  * Checks whether a pathname or route belongs to admin/authentication areas
@@ -127,6 +145,7 @@ export function openCookiePreferences(): void {
 /**
  * Ensures GA4 config is initialized once on public routes (e.g., if user initially
  * loaded an excluded route or toggled consent back to accepted).
+ * Leaves GA4 Enhanced Measurement (scroll, outbound clicks, file downloads) active.
  */
 function ensureGaConfigured(allowGoogleSignals = false): void {
   if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
@@ -144,7 +163,7 @@ function ensureGaConfigured(allowGoogleSignals = false): void {
  * Sanitizes text parameters so PII (emails, phone numbers, Aadhaar/long ID numbers)
  * is NEVER transmitted to Google Analytics.
  */
-export function sanitizeAnalyticsString(value: unknown, maxLength = 100): string {
+export function sanitizeAnalyticsString(value: unknown, maxLength = 120): string {
   if (value === null || value === undefined) return '';
   let text = String(value).replace(/\s+/g, ' ').trim();
   if (!text) return '';
@@ -158,6 +177,38 @@ export function sanitizeAnalyticsString(value: unknown, maxLength = 100): string
     return text.slice(0, maxLength).trim();
   }
   return text;
+}
+
+/**
+ * Sanitizes an external or internal URL for analytics without leaking tokens/credentials.
+ */
+export function sanitizeLinkUrl(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed, typeof window !== 'undefined' ? window.location.origin : 'https://www.mpexamupdates.in');
+    const clean = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '') || parsed.origin;
+    return sanitizeAnalyticsString(clean, 200);
+  } catch {
+    const noQuery = trimmed.split('#')[0].split('?')[0];
+    return sanitizeAnalyticsString(noQuery, 200);
+  }
+}
+
+/**
+ * Returns the current page slug and title context for GA4 click events.
+ */
+function getCurrentPageContext(): { page_slug: string; page_title: string } {
+  if (typeof window === 'undefined') {
+    return { page_slug: '/', page_title: 'MP Exam Update' };
+  }
+  const path = sanitizePagePath(window.location.pathname, '');
+  const title = sanitizeAnalyticsString(document.title || 'MP Exam Update', 120);
+  return {
+    page_slug: path || '/',
+    page_title: title || 'MP Exam Update'
+  };
 }
 
 /**
@@ -267,7 +318,8 @@ export function trackEvent(
   for (const [key, val] of Object.entries(params)) {
     if (val === undefined || val === null || val === '') continue;
     if (typeof val === 'string') {
-      const sanitized = sanitizeAnalyticsString(val, 120);
+      const maxLen = key === 'link_url' || key === 'page_location' ? 200 : 120;
+      const sanitized = sanitizeAnalyticsString(val, maxLen);
       if (sanitized) cleanParams[key] = sanitized;
     } else if (typeof val === 'number' || typeof val === 'boolean') {
       cleanParams[key] = val;
@@ -294,6 +346,10 @@ export function getPageCategory(pathname: string): string {
   if (clean === 'admit-cards') return 'admit_cards';
   if (clean === 'results') return 'results';
   if (clean === 'answer-keys') return 'answer_keys';
+  if (clean === 'admissions') return 'admissions';
+  if (clean === 'mp-jobs') return 'mp_jobs';
+  if (clean === 'central-jobs') return 'central_jobs';
+  if (clean === 'exam-calendar') return 'exam_calendar';
   if (clean === 'categories') return 'categories_hub';
   if (clean === 'search') return 'search';
   if (clean === 'saved-jobs') return 'saved_jobs';
@@ -305,6 +361,7 @@ export function getPageCategory(pathname: string): string {
 
 /**
  * Sends a single deduplicated SPA page_view hit for public routes only.
+ * Also keeps GA4 page context synced for Enhanced Measurement (scroll, outbound clicks, file downloads).
  * Explicitly excludes /admin and /reset-password routes.
  */
 export function trackPageView(pathname: string, search = '', pageTitle?: string): void {
@@ -332,6 +389,13 @@ export function trackPageView(pathname: string, search = '', pageTitle?: string)
   const pageLocation = `${origin}${pagePath}`;
 
   try {
+    // Sync current SPA route context so GA4 Enhanced Measurement events (scroll, outbound click, file_download)
+    // attach to the active SPA page_path & page_title accurately
+    window.gtag!('set', {
+      page_title: title,
+      page_path: pagePath,
+      page_location: pageLocation
+    });
     window.gtag!('event', 'page_view', {
       page_title: title,
       page_path: pagePath,
@@ -343,6 +407,14 @@ export function trackPageView(pathname: string, search = '', pageTitle?: string)
   }
 }
 
+export type JobActionLocation =
+  | 'job_detail_top_cta'
+  | 'job_detail_links_table'
+  | 'job_detail_sidebar_cta'
+  | 'job_detail_mobile_sticky'
+  | 'job_detail_content'
+  | 'job_card';
+
 /**
  * 1. Job detail view event
  */
@@ -352,6 +424,8 @@ export function trackJobDetailView(
   isExpired: boolean
 ): void {
   trackEvent('job_detail_view', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
     job_id: post.id,
     job_slug: post.slug,
     job_title: post.title || post.titleHindi,
@@ -363,54 +437,233 @@ export function trackJobDetailView(
 }
 
 /**
- * 2. Apply Online button click (distinct from Enhanced Measurement outbound `click`)
+ * 2. Apply Online / official apply link click -> `apply_link_click`
  */
-export function trackApplyOnlineClick(
+export function trackApplyLinkClick(
   post: Post,
-  clickLocation: 'job_detail_top_cta' | 'job_detail_links_table' | 'job_card'
+  url: string,
+  clickLocation: JobActionLocation,
+  linkLabel = 'Apply Online'
 ): void {
-  trackEvent('apply_online_click', {
+  const targetUrl = url || post.applyLink;
+  if (!targetUrl) return;
+  if (shouldSkipDuplicateEvent(`apply_link_click:${post.slug}:${targetUrl}`)) return;
+
+  trackEvent('apply_link_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
     job_id: post.id,
     job_slug: post.slug,
     job_title: post.title || post.titleHindi,
     job_category: post.category || post.categoryId,
     organization: post.organization,
-    link_domain: extractSafeHostname(post.applyLink),
+    link_url: sanitizeLinkUrl(targetUrl),
+    link_domain: extractSafeHostname(targetUrl),
+    link_label: linkLabel,
     click_location: clickLocation
   });
 }
 
 /**
- * 3. Official Notification / Official Portal link click (distinct from Enhanced Measurement `click`)
+ * Backwards-compatible alias that emits `apply_link_click` (single event, no duplicate).
+ */
+export function trackApplyOnlineClick(
+  post: Post,
+  clickLocation: JobActionLocation
+): void {
+  trackApplyLinkClick(post, post.applyLink, clickLocation, 'Apply Online');
+}
+
+/**
+ * 3. Admit card download/open link click -> `admit_card_click`
+ */
+export function trackAdmitCardClick(
+  post: Post,
+  url: string,
+  clickLocation: JobActionLocation,
+  linkLabel = 'Download Admit Card'
+): void {
+  if (!url) return;
+  if (shouldSkipDuplicateEvent(`admit_card_click:${post.slug}:${url}`)) return;
+
+  trackEvent('admit_card_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
+    job_id: post.id,
+    job_slug: post.slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    organization: post.organization,
+    link_url: sanitizeLinkUrl(url),
+    link_domain: extractSafeHostname(url),
+    link_label: linkLabel,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 4. Result link click -> `result_click`
+ */
+export function trackResultClick(
+  post: Post,
+  url: string,
+  clickLocation: JobActionLocation,
+  linkLabel = 'Check Result'
+): void {
+  if (!url) return;
+  if (shouldSkipDuplicateEvent(`result_click:${post.slug}:${url}`)) return;
+
+  trackEvent('result_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
+    job_id: post.id,
+    job_slug: post.slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    organization: post.organization,
+    link_url: sanitizeLinkUrl(url),
+    link_domain: extractSafeHostname(url),
+    link_label: linkLabel,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 5. Answer key link click -> `answer_key_click`
+ */
+export function trackAnswerKeyClick(
+  post: Post,
+  url: string,
+  clickLocation: JobActionLocation,
+  linkLabel = 'Download Answer Key'
+): void {
+  if (!url) return;
+  if (shouldSkipDuplicateEvent(`answer_key_click:${post.slug}:${url}`)) return;
+
+  trackEvent('answer_key_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
+    job_id: post.id,
+    job_slug: post.slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    organization: post.organization,
+    link_url: sanitizeLinkUrl(url),
+    link_domain: extractSafeHostname(url),
+    link_label: linkLabel,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 6. Official notification PDF link click -> `notification_pdf_click` + existing `pdf_download`
+ */
+export function trackNotificationPdfClick(
+  post: Post,
+  url: string,
+  clickLocation: JobActionLocation,
+  linkLabel = 'Official Notification PDF'
+): void {
+  if (!url) return;
+  if (shouldSkipDuplicateEvent(`notification_pdf_click:${post.slug}:${url}`)) return;
+
+  const safeUrl = sanitizeLinkUrl(url);
+  const safeDomain = extractSafeHostname(url);
+  const fileName = extractSafeFileName(url);
+
+  trackEvent('notification_pdf_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
+    job_id: post.id,
+    job_slug: post.slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    organization: post.organization,
+    file_name: fileName,
+    link_url: safeUrl,
+    link_domain: safeDomain,
+    link_label: linkLabel,
+    click_location: clickLocation
+  });
+
+  // Preserve existing `pdf_download` custom event for official notification PDFs
+  trackEvent('pdf_download', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
+    job_id: post.id,
+    job_slug: post.slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    organization: post.organization,
+    document_type: 'official_notification',
+    file_name: fileName,
+    link_url: safeUrl,
+    link_domain: safeDomain,
+    link_label: linkLabel,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 7. Official Portal / Website link click (routes specialized types to their dedicated events)
  */
 export function trackOfficialNotificationClick(
   post: Post,
   url: string,
   linkType: 'notification' | 'official_website' | 'admit_card' | 'result' | 'answer_key',
-  clickLocation: 'job_detail_top_cta' | 'job_detail_links_table' | 'job_card'
+  clickLocation: JobActionLocation,
+  linkLabel?: string
 ): void {
+  if (!url) return;
+  if (linkType === 'admit_card') {
+    trackAdmitCardClick(post, url, clickLocation, linkLabel || 'Download Admit Card');
+    return;
+  }
+  if (linkType === 'result') {
+    trackResultClick(post, url, clickLocation, linkLabel || 'Check Result');
+    return;
+  }
+  if (linkType === 'answer_key') {
+    trackAnswerKeyClick(post, url, clickLocation, linkLabel || 'Download Answer Key');
+    return;
+  }
+  if (linkType === 'notification') {
+    trackNotificationPdfClick(post, url, clickLocation, linkLabel || 'Official Notification PDF');
+    return;
+  }
+
+  if (shouldSkipDuplicateEvent(`official_website:${post.slug}:${url}`)) return;
   trackEvent('official_notification_click', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
     job_id: post.id,
     job_slug: post.slug,
     job_title: post.title || post.titleHindi,
     job_category: post.category || post.categoryId,
     organization: post.organization,
     link_type: linkType,
+    link_url: sanitizeLinkUrl(url),
     link_domain: extractSafeHostname(url),
+    link_label: linkLabel || 'Official Website',
     click_location: clickLocation
   });
 }
 
 /**
- * 4. PDF download event (distinct from Enhanced Measurement `file_download` to prevent duplicates)
+ * 8. Existing `pdf_download` event (used for inline content PDFs or direct PDF downloads)
  */
 export function trackPdfDownload(
   post: Post,
   url: string,
   documentType: 'official_notification' | 'content_pdf' | 'admit_card_pdf' | 'answer_key_pdf' | 'result_pdf',
-  clickLocation: 'job_detail_top_cta' | 'job_detail_links_table' | 'job_detail_content' | 'job_card'
+  clickLocation: JobActionLocation
 ): void {
+  if (!url) return;
+  if (shouldSkipDuplicateEvent(`pdf_download:${post.slug}:${url}`)) return;
+
   trackEvent('pdf_download', {
+    page_slug: post.slug,
+    page_title: post.titleHindi || post.title,
     job_id: post.id,
     job_slug: post.slug,
     job_title: post.title || post.titleHindi,
@@ -418,34 +671,70 @@ export function trackPdfDownload(
     organization: post.organization,
     document_type: documentType,
     file_name: extractSafeFileName(url),
+    link_url: sanitizeLinkUrl(url),
     link_domain: extractSafeHostname(url),
     click_location: clickLocation
   });
 }
 
 /**
- * Helper for notification links: tracks `pdf_download` for PDF files and
- * `official_notification_click` for web portals so a single click never fires duplicate events.
+ * Helper for notification PDF links: fires `notification_pdf_click` (and preserves `pdf_download`).
  */
 export function trackNotificationOrPdfClick(
   post: Post,
   url: string,
-  clickLocation: 'job_detail_top_cta' | 'job_detail_links_table' | 'job_card'
+  clickLocation: JobActionLocation,
+  linkLabel = 'Official Notification PDF'
 ): void {
   if (!url) return;
-  if (isPdfUrl(url)) {
-    trackPdfDownload(post, url, 'official_notification', clickLocation);
-  } else {
-    trackOfficialNotificationClick(post, url, 'notification', clickLocation);
-  }
+  trackNotificationPdfClick(post, url, clickLocation, linkLabel);
 }
 
 /**
- * 5. Website search event (GA4 recommended `search` event; distinct from Enhanced Measurement `view_search_results`)
+ * 9. Job card / job title click that opens a job detail page -> `job_card_click`
+ */
+export function trackJobCardClick(
+  post: Post,
+  clickLocation:
+    | 'job_card'
+    | 'quick_table_card'
+    | 'home_featured'
+    | 'home_closing_soon'
+    | 'home_exam_calendar'
+    | 'home_answer_keys'
+    | 'home_syllabus'
+    | 'job_detail_prev_next'
+    | 'search_modal_result'
+    | 'not_found_latest'
+): void {
+  if (!post?.slug && !post?.id) return;
+  const slug = post.slug || post.id;
+  if (shouldSkipDuplicateEvent(`job_card_click:${slug}:${clickLocation}`)) return;
+
+  const pageCtx = getCurrentPageContext();
+  const label = post.titleHindi || post.title || slug;
+
+  trackEvent('job_card_click', {
+    page_slug: pageCtx.page_slug,
+    page_title: pageCtx.page_title,
+    job_id: post.id,
+    job_slug: slug,
+    job_title: post.title || post.titleHindi,
+    job_category: post.category || post.categoryId,
+    post_type: post.postType || 'job',
+    organization: post.organization,
+    link_url: `/job/${slug}`,
+    link_label: label,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 10. Website search event (keeps GA4 recommended `search` event working)
  */
 export function trackSiteSearch(
   rawTerm: string,
-  searchLocation: 'search_modal' | 'hero_search' | 'hero_trending_chip' | 'jobs_filter',
+  searchLocation: 'search_modal' | 'hero_search' | 'hero_trending_chip' | 'jobs_filter' | 'not_found_search',
   resultsCount?: number,
   filterType?: string
 ): void {
@@ -460,7 +749,10 @@ export function trackSiteSearch(
   lastTrackedSearchKey = key;
   lastTrackedSearchTs = now;
 
+  const pageCtx = getCurrentPageContext();
   trackEvent('search', {
+    page_slug: pageCtx.page_slug,
+    page_title: pageCtx.page_title,
     search_term: cleanTerm,
     search_location: searchLocation,
     results_count: typeof resultsCount === 'number' ? resultsCount : undefined,
@@ -469,7 +761,65 @@ export function trackSiteSearch(
 }
 
 /**
- * 6. Category click event
+ * 11. Explicit search submission event -> `search_submit` (called on actual user submit / chip click)
+ */
+export function trackSearchSubmit(
+  rawTerm: string,
+  searchLocation: 'search_modal' | 'hero_search' | 'hero_trending_chip' | 'jobs_filter' | 'not_found_search',
+  resultsCount?: number,
+  filterType?: string
+): void {
+  const cleanTerm = sanitizeAnalyticsString(rawTerm, 80);
+  if (!cleanTerm || cleanTerm.length < 1 || cleanTerm === '[redacted]') return;
+
+  const key = `${searchLocation}:${cleanTerm.toLowerCase()}:${filterType || 'all'}`;
+  const now = Date.now();
+  if (key === lastTrackedSearchSubmitKey && now - lastTrackedSearchSubmitTs < 1500) {
+    return;
+  }
+  lastTrackedSearchSubmitKey = key;
+  lastTrackedSearchSubmitTs = now;
+
+  const pageCtx = getCurrentPageContext();
+  trackEvent('search_submit', {
+    page_slug: pageCtx.page_slug,
+    page_title: pageCtx.page_title,
+    search_term: cleanTerm,
+    search_location: searchLocation,
+    link_label: cleanTerm,
+    results_count: typeof resultsCount === 'number' ? resultsCount : undefined,
+    filter_type: filterType && filterType !== 'all' ? filterType : undefined
+  });
+}
+
+/**
+ * 12. Category/board/attribute filter selection -> `filter_click`
+ */
+export function trackFilterClick(
+  filterType: 'scope' | 'category' | 'post_type' | 'qualification' | 'status' | 'deadline' | 'sort' | 'board_tab' | 'department' | 'reset',
+  filterValue: string,
+  filterLabel: string,
+  clickLocation: 'jobs_filter' | 'search_modal' | 'home_board_tabs' | 'home_departments' | 'home_qualifications',
+  linkUrl?: string
+): void {
+  if (!filterValue) return;
+  if (shouldSkipDuplicateEvent(`filter_click:${filterType}:${filterValue}:${clickLocation}`, 300)) return;
+
+  const pageCtx = getCurrentPageContext();
+  trackEvent('filter_click', {
+    page_slug: pageCtx.page_slug,
+    page_title: pageCtx.page_title,
+    filter_type: filterType,
+    filter_value: filterValue,
+    filter_label: filterLabel || filterValue,
+    link_label: filterLabel || filterValue,
+    link_url: linkUrl ? sanitizeLinkUrl(linkUrl) : undefined,
+    click_location: clickLocation
+  });
+}
+
+/**
+ * 13. Category click event (preserved existing event)
  */
 export function trackCategoryClick(
   categorySlug: string,
@@ -486,15 +836,19 @@ export function trackCategoryClick(
     | 'job_detail_explore'
 ): void {
   if (!categorySlug) return;
+  const pageCtx = getCurrentPageContext();
   trackEvent('category_click', {
+    page_slug: pageCtx.page_slug,
+    page_title: pageCtx.page_title,
     category_slug: categorySlug,
     category_name: categoryName || categorySlug,
+    link_label: categoryName || categorySlug,
     click_location: clickLocation
   });
 }
 
 /**
- * 7. Job share event (GA4 recommended `share` event; not tracked by Enhanced Measurement)
+ * 14. Job share event (GA4 recommended `share` event; not tracked by Enhanced Measurement)
  */
 export function trackJobShare(
   method: 'whatsapp' | 'telegram' | 'facebook' | 'copy_link' | 'native_share',
@@ -510,7 +864,7 @@ export function trackJobShare(
 }
 
 /**
- * 8. Bookmark action event
+ * 15. Bookmark action event
  */
 export function trackJobBookmark(
   action: 'add' | 'remove' | 'clear_all',

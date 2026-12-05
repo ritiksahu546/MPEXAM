@@ -15,10 +15,13 @@ export async function generateAndWriteSitemap(): Promise<void> {
     // preserve any existing public/sitemap.xml so indexed URLs are not accidentally removed.
     let xmlToWrite = result.xml;
     if (result.source === 'migration-fallback' && fs.existsSync(publicPath)) {
-      const existingXml = fs.readFileSync(publicPath, 'utf-8');
+      const existingXml = fs
+        .readFileSync(publicPath, 'utf-8')
+        .replace(/https?:\/\/(www\.)?mpexamupdates\.in/gi, 'https://www.mpexamupdates.in');
       if (existingXml.includes('<urlset') && existingXml.includes('<loc>')) {
         console.warn('[Sitemap] Preserving existing public/sitemap.xml during migration until live Firestore posts are available.');
         xmlToWrite = existingXml;
+        fs.writeFileSync(publicPath, xmlToWrite, 'utf-8');
       } else {
         fs.writeFileSync(publicPath, xmlToWrite, 'utf-8');
       }

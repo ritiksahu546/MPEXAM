@@ -21,7 +21,12 @@ import {
   QUALIFICATION_BUCKETS,
   doesPostMatchQualification
 } from '../../utils/qualificationClassifier';
-import { trackCategoryClick, trackSiteSearch } from '../../utils/analytics';
+import {
+  trackCategoryClick,
+  trackSiteSearch,
+  trackSearchSubmit,
+  trackFilterClick
+} from '../../utils/analytics';
 import {
   RotateCcw,
   ArrowUpDown,
@@ -309,6 +314,7 @@ export const JobsListView: React.FC<Props> = ({
   ].filter(Boolean).length;
 
   const resetFilters = () => {
+    trackFilterClick('reset', 'default', 'रीसेट', 'jobs_filter');
     setSelectedCategory(initialCategorySlug || 'all');
     setSelectedType(initialPostType || 'all');
     setSelectedScope(initialScope);
@@ -323,6 +329,7 @@ export const JobsListView: React.FC<Props> = ({
   };
 
   const resetAllFilters = () => {
+    trackFilterClick('reset', 'all', 'सभी फ़िल्टर हटाएं', 'jobs_filter');
     setSelectedCategory('all');
     setSelectedType('all');
     setSelectedScope('all');
@@ -389,15 +396,6 @@ export const JobsListView: React.FC<Props> = ({
     : `${pageTitle} - मध्य प्रदेश एवं केंद्र सरकार की भर्ती, प्रवेश पत्र, रिजल्ट व उत्तर कुंजी सूची।`;
 
   const isCategoriesHub = canonicalPath === 'categories';
-  const isUnfilteredEmptyHub =
-    !isCategoriesHub &&
-    !debouncedSearch.trim() &&
-    selectedQualification === 'all' &&
-    selectedStatus === 'all' &&
-    selectedDeadline === 'all' &&
-    selectedTag === 'all' &&
-    filteredPosts.length === 0;
-  const effectiveNoindex = noindex || isUnfilteredEmptyHub;
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-4 space-y-5">
@@ -406,7 +404,7 @@ export const JobsListView: React.FC<Props> = ({
         title={seoTitle}
         description={seoDescription}
         canonicalUrl={computedCanonical}
-        noindex={effectiveNoindex}
+        noindex={noindex}
         ogType="website"
         breadcrumbs={
           activeCategoryObj
@@ -519,6 +517,16 @@ export const JobsListView: React.FC<Props> = ({
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const trimmed = searchInput.trim();
+                    if (trimmed) {
+                      setDebouncedSearch(trimmed);
+                      trackSearchSubmit(trimmed, 'jobs_filter', filteredPosts.length, selectedType);
+                      trackSiteSearch(trimmed, 'jobs_filter', filteredPosts.length, selectedType);
+                    }
+                  }
+                }}
                 placeholder="पद, विभाग, परीक्षा या योग्यता खोजें..."
                 aria-label="Filter results by keyword"
                 className="w-full text-sm pl-9 pr-9 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#0f2b5b] focus:outline-hidden"
@@ -576,7 +584,10 @@ export const JobsListView: React.FC<Props> = ({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setSortBy(opt.id)}
+                onClick={() => {
+                  setSortBy(opt.id);
+                  trackFilterClick('sort', opt.id, opt.label, 'jobs_filter');
+                }}
                 className={`min-h-[44px] px-3.5 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   sortBy === opt.id
                     ? 'bg-[#0f2b5b] text-white'
@@ -613,8 +624,11 @@ export const JobsListView: React.FC<Props> = ({
                   id="filter-scope"
                   value={selectedScope}
                   onChange={(e) => {
-                    setSelectedScope(e.target.value as 'all' | 'mp' | 'central');
+                    const val = e.target.value as 'all' | 'mp' | 'central';
+                    const label = e.target.options[e.target.selectedIndex]?.text || val;
+                    setSelectedScope(val);
                     setCurrentPage(1);
+                    trackFilterClick('scope', val, label, 'jobs_filter');
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
                 >
@@ -634,10 +648,12 @@ export const JobsListView: React.FC<Props> = ({
                   value={selectedCategory}
                   onChange={(e) => {
                     const val = e.target.value;
+                    const matched = canonicalCategories.find(c => c.slug === val);
+                    const label = matched?.nameHindi || e.target.options[e.target.selectedIndex]?.text || val;
                     setSelectedCategory(val);
                     setCurrentPage(1);
+                    trackFilterClick('category', val, label, 'jobs_filter');
                     if (val !== 'all') {
-                      const matched = canonicalCategories.find(c => c.slug === val);
                       trackCategoryClick(val, matched?.nameHindi || val, 'sidebar_filter');
                     }
                   }}
@@ -661,8 +677,11 @@ export const JobsListView: React.FC<Props> = ({
                   id="filter-type"
                   value={selectedType}
                   onChange={(e) => {
-                    setSelectedType(e.target.value);
+                    const val = e.target.value;
+                    const label = e.target.options[e.target.selectedIndex]?.text || val;
+                    setSelectedType(val);
                     setCurrentPage(1);
+                    trackFilterClick('post_type', val, label, 'jobs_filter');
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
                 >
@@ -687,8 +706,11 @@ export const JobsListView: React.FC<Props> = ({
                   id="filter-qualification"
                   value={selectedQualification}
                   onChange={(e) => {
-                    setSelectedQualification(e.target.value);
+                    const val = e.target.value;
+                    const label = e.target.options[e.target.selectedIndex]?.text || val;
+                    setSelectedQualification(val);
                     setCurrentPage(1);
+                    trackFilterClick('qualification', val, label, 'jobs_filter');
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
                 >
@@ -710,8 +732,11 @@ export const JobsListView: React.FC<Props> = ({
                   id="filter-status"
                   value={selectedStatus}
                   onChange={(e) => {
-                    setSelectedStatus(e.target.value);
+                    const val = e.target.value;
+                    const label = e.target.options[e.target.selectedIndex]?.text || val;
+                    setSelectedStatus(val);
                     setCurrentPage(1);
+                    trackFilterClick('status', val, label, 'jobs_filter');
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
                 >
@@ -732,8 +757,11 @@ export const JobsListView: React.FC<Props> = ({
                   id="filter-deadline"
                   value={selectedDeadline}
                   onChange={(e) => {
-                    setSelectedDeadline(e.target.value);
+                    const val = e.target.value;
+                    const label = e.target.options[e.target.selectedIndex]?.text || val;
+                    setSelectedDeadline(val);
                     setCurrentPage(1);
+                    trackFilterClick('deadline', val, label, 'jobs_filter');
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
                 >

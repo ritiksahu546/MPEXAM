@@ -46,8 +46,17 @@ export const ResetPasswordView: React.FC<Props> = ({
   // Prevent StrictMode duplicate verification calls
   const hasVerifiedRef = useRef<boolean>(false);
 
-  // 1. Verify oobCode on mount
+  // 1. Verify oobCode on mount and set secure page title/robots
   useEffect(() => {
+    document.title = 'Reset Password | MP Exam Update';
+    let robots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = 'noindex, nofollow';
+
     if (!oobCode) {
       setIsVerifyingCode(false);
       setVerificationError('कोई पासवर्ड रीसेट कोड (oobCode) नहीं मिला। कृपया अपने ईमेल में दिए गए लिंक की जांच करें।');

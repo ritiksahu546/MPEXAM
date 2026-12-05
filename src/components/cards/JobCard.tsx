@@ -16,7 +16,7 @@ import {
   getPostTypeMeta,
   isValidExternalUrl
 } from '../../utils/deadlineStatus';
-import { trackJobBookmark } from '../../utils/analytics';
+import { trackJobBookmark, trackJobCardClick } from '../../utils/analytics';
 
 interface Props {
   post: Post;
@@ -165,6 +165,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
           href={`/job/${post.slug}`}
           onClick={(e) => {
             e.preventDefault();
+            trackJobCardClick(post, 'job_card');
             onSelect(post.slug);
           }}
           className="block aspect-[16/9] w-full bg-slate-100 overflow-hidden border-b border-slate-100 shrink-0"
@@ -189,6 +190,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
             href={`/job/${post.slug}`}
             onClick={(e) => {
               e.preventDefault();
+              trackJobCardClick(post, 'job_card');
               onSelect(post.slug);
             }}
             className="block flex-1 min-w-0"
@@ -231,6 +233,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
         href={`/job/${post.slug}`}
         onClick={(e) => {
           e.preventDefault();
+          trackJobCardClick(post, 'job_card');
           onSelect(post.slug);
         }}
         className="mt-auto px-4 py-3 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-2 min-h-[52px] group-hover:bg-slate-100/70 transition-colors"

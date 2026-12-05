@@ -9,12 +9,13 @@ import {
   normalizeCategorySlug,
   normalizePostSlug,
   normalizeCanonicalUrl,
+  normalizeImageUrl,
   doesPostMatchCategory,
   formatDateToYMD
 } from '../src/utils/sitemapGenerator';
 import { generateAndWriteSitemap } from './build-sitemap';
 
-const BASE_URL = DEFAULT_BASE_URL; // https://mpexamupdates.in
+const BASE_URL = DEFAULT_BASE_URL; // https://www.mpexamupdates.in
 
 interface RouteMetadata {
   route: string;
@@ -452,7 +453,6 @@ export async function runPrerender(): Promise<void> {
       description: 'मध्य प्रदेश सरकारी परीक्षा परिणाम, MPPSC व MPESB चयन सूची, मेरिट लिस्ट और कट-ऑफ अंक 2026 की आधिकारिक जानकारी।',
       canonicalUrl: `${BASE_URL}/results`,
       ogType: 'website',
-      noindex: resultPosts.length === 0,
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -484,7 +484,6 @@ export async function runPrerender(): Promise<void> {
       description: 'मध्य प्रदेश प्रतियोगी परीक्षाओं (MPPSC, MPESB व्यापम, पुलिस, शिक्षक भर्ती) की आधिकारिक उत्तर कुंजी, मॉडल उत्तर और आपत्ति दर्ज करने के सीधे लिंक।',
       canonicalUrl: `${BASE_URL}/answer-keys`,
       ogType: 'website',
-      noindex: answerKeyPosts.length === 0,
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -822,7 +821,6 @@ export async function runPrerender(): Promise<void> {
       description: catDescription.slice(0, 165),
       canonicalUrl: `${BASE_URL}/category/${canonicalSlug}`,
       ogType: 'website',
-      noindex: matchingPosts.length === 0,
       jsonLd: [
         {
           '@context': 'https://schema.org',
@@ -921,6 +919,9 @@ export async function runPrerender(): Promise<void> {
         '@id': postUrl
       }
     };
+
+    const postOgImage = normalizeImageUrl(post.featuredImage, BASE_URL);
+    articleLd.image = [postOgImage];
 
     const pubDate = safeIsoDate(post.publishedAt) || safeIsoDate(post.createdAt);
     if (pubDate) {
@@ -1175,7 +1176,7 @@ export async function runPrerender(): Promise<void> {
       description: cleanSummary,
       canonicalUrl: normalizeCanonicalUrl(postUrl),
       ogType: 'article',
-      ogImage: post.featuredImage ? normalizeCanonicalUrl(post.featuredImage) : `${BASE_URL}/og-banner.svg`,
+      ogImage: postOgImage,
       jsonLd: postJsonLd,
       prerenderHtml: prerenderArticleHtml
     });
@@ -1186,10 +1187,7 @@ export async function runPrerender(): Promise<void> {
   for (const meta of routes) {
     let html = baseHtml;
     const cleanCanonical = normalizeCanonicalUrl(meta.canonicalUrl);
-    const cleanOgImage = (meta.ogImage || `${BASE_URL}/og-banner.svg`).replace(
-      /^https?:\/\/(www\.)?mpexamupdates\.in/i,
-      BASE_URL
-    );
+    const cleanOgImage = normalizeImageUrl(meta.ogImage, BASE_URL);
 
     // 1. Replace Title
     html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`);

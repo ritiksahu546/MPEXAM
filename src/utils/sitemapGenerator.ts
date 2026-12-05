@@ -1,21 +1,21 @@
 import { Post, Category } from '../types';
 
-export const DEFAULT_BASE_URL = 'https://mpexamupdates.in';
+export const DEFAULT_BASE_URL = 'https://www.mpexamupdates.in';
 
 /**
- * Normalizes any URL or path to the strict non-www canonical production domain:
- * https://mpexamupdates.in
+ * Normalizes any URL or path to the strict www canonical production domain:
+ * https://www.mpexamupdates.in
  */
 export function normalizeCanonicalUrl(rawUrl?: string | null, baseUrl: string = DEFAULT_BASE_URL): string {
-  const cleanBase = baseUrl.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, 'https://mpexamupdates.in').replace(/\/+$/, '');
+  const cleanBase = baseUrl.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL).replace(/\/+$/, '');
   if (!rawUrl) return `${cleanBase}/`;
 
   let cleaned = String(rawUrl).trim();
   // Strip hash and query parameters
   cleaned = cleaned.split('#')[0].split('?')[0].trim();
 
-  // Force https://mpexamupdates.in (non-www)
-  cleaned = cleaned.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, 'https://mpexamupdates.in');
+  // Force https://www.mpexamupdates.in (www canonical)
+  cleaned = cleaned.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL);
 
   // If relative path, prepend cleanBase
   if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
@@ -35,6 +35,26 @@ export function normalizeCanonicalUrl(rawUrl?: string | null, baseUrl: string = 
   }
 
   return cleaned.replace(/\/+$/, '');
+}
+
+/**
+ * Normalizes an image URL for Open Graph / Twitter / Schema without stripping query parameters
+ * (so signed URLs such as Firebase Storage `?alt=media&token=...` remain valid).
+ */
+export function normalizeImageUrl(rawUrl?: string | null, baseUrl: string = DEFAULT_BASE_URL): string {
+  const cleanBase = baseUrl.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL).replace(/\/+$/, '');
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || trimmed.startsWith('data:')) {
+    return `${cleanBase}/og-banner.svg`;
+  }
+  if (/^https?:\/\/(www\.)?mpexamupdates\.in/i.test(trimmed)) {
+    return trimmed.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, cleanBase);
+  }
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  const rel = trimmed.replace(/^\/+/, '');
+  return `${cleanBase}/${rel}`;
 }
 
 /**
@@ -226,7 +246,7 @@ export interface SitemapUrlEntry {
  * Strict rules:
  * 1. Clean path-based URLs only (NO hash '#' symbols)
  * 2. Only published posts (NO drafts/archived/deleted)
- * 3. Exact canonical non-www domain: https://mpexamupdates.in
+ * 3. Exact canonical www domain: https://www.mpexamupdates.in
  * 4. Real lastmod dates from posts/updates (omitted if unknown; NO fake today's date)
  * 5. Deduplicates categories by canonical slug and maps "central-government-jobs" -> "central-jobs"
  * 6. Guarantees no duplicate <loc> entries
@@ -238,7 +258,7 @@ export function generateSitemapXml(
   baseUrl: string = DEFAULT_BASE_URL
 ): string {
   const normalizedBaseUrl = baseUrl
-    .replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, 'https://mpexamupdates.in')
+    .replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL)
     .replace(/\/+$/, '');
 
   // 1. Filter only published posts with a valid slug
@@ -408,11 +428,11 @@ ${xmlUrls}
 }
 
 /**
- * Generates standard robots.txt referencing the production non-www sitemap.xml.
+ * Generates standard robots.txt referencing the production www sitemap.xml.
  */
 export function generateRobotsTxt(baseUrl: string = DEFAULT_BASE_URL): string {
   const normalizedBaseUrl = baseUrl
-    .replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, 'https://mpexamupdates.in')
+    .replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL)
     .replace(/\/+$/, '');
   return `User-agent: *
 Allow: /

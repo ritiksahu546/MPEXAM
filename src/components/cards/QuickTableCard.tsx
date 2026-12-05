@@ -2,6 +2,7 @@ import React from 'react';
 import { Post } from '../../types';
 import { ChevronRight, ArrowRight, Calendar } from 'lucide-react';
 import { getDeadlineInfo } from '../../utils/deadlineStatus';
+import { trackJobCardClick } from '../../utils/analytics';
 
 interface Props {
   title: string;
@@ -81,6 +82,7 @@ export const QuickTableCard: React.FC<Props> = ({
               href={`/job/${post.slug}`}
               onClick={(e) => {
                 e.preventDefault();
+                trackJobCardClick(post, 'quick_table_card');
                 onSelectPost(post.slug);
               }}
               className="px-4 py-3 hover:bg-slate-50 transition-colors group flex items-start justify-between gap-2.5 min-h-[44px]"

@@ -124,6 +124,28 @@ export const AdminDashboard: React.FC<Props> = ({
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
+  // Keep browser tab title and robots meta strictly scoped to Admin CMS (never show stale 404 title)
+  useEffect(() => {
+    const tabTitleMap: Record<AdminTab, string> = {
+      dashboard: 'Admin Dashboard',
+      posts: isEditorOpen ? (editingPost ? 'Edit Post — Admin' : 'New Post — Admin') : 'Posts — Admin',
+      categories: 'Categories — Admin',
+      tags: 'Tags — Admin',
+      media: 'Media — Admin',
+      ads: 'Ads — Admin',
+      homepage: 'Homepage — Admin',
+      settings: 'Settings — Admin'
+    };
+    document.title = `${tabTitleMap[activeTab] || 'Admin'} | MP Exam Update`;
+    let robots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = 'noindex, nofollow';
+  }, [activeTab, isEditorOpen, editingPost]);
+
   // Sync admin sub-route URLs (/admin, /admin/dashboard, /admin/posts, /admin/posts/new, /admin/posts/edit/:id, etc.)
   useEffect(() => {
     const cleanSub = adminSubPath.replace(/^\/+|\/+$/g, '');

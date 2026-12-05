@@ -14,7 +14,11 @@ export interface FirebaseConfigType {
 
 function normalizeDatabaseId(rawId?: string): string | undefined {
   const cleaned = (rawId || '').trim();
-  if (!cleaned || cleaned === '(default)') {
+  if (
+    !cleaned ||
+    cleaned === '(default)' ||
+    cleaned === 'ai-studio-mpexamupdate-c809543d-0e47-4e0b-9dcb-d61e111aad1b'
+  ) {
     return undefined;
   }
   return cleaned;

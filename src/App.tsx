@@ -388,6 +388,50 @@ export default function App() {
     }
   }, [settings]);
 
+  // Prevent stale "404" browser tab titles on admin routes and during public job page loading
+  useEffect(() => {
+    const setRobotsMeta = (content: string) => {
+      let meta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'robots';
+        document.head.appendChild(meta);
+      }
+      meta.content = content;
+    };
+
+    if (isAdminRoute) {
+      document.title = currentUser ? 'Admin | MP Exam Update' : 'Admin Login | MP Exam Update';
+      setRobotsMeta('noindex, nofollow');
+      return;
+    }
+
+    if (isResetPasswordRoute) {
+      document.title = 'Reset Password | MP Exam Update';
+      setRobotsMeta('noindex, nofollow');
+      return;
+    }
+
+    // On public routes, always clear any stale admin noindex or 404 title while data loads
+    if (isLoading) {
+      setRobotsMeta('index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+      if (currentRoute.startsWith('job/') || currentRoute.startsWith('post/')) {
+        const slug = currentRoute.replace(/^(job|post)\//, '');
+        const matched = posts.find(p => p.slug === slug || p.id === slug);
+        if (matched) {
+          const matchedTitle = (matched.seoTitle || matched.titleHindi || matched.title || '').trim();
+          document.title = matchedTitle.includes('MP Exam Update')
+            ? matchedTitle
+            : `${matchedTitle} | MP Exam Update`;
+        } else {
+          document.title = 'Loading… | MP Exam Update';
+        }
+      } else if (document.title.includes('404')) {
+        document.title = 'MP Exam Update';
+      }
+    }
+  }, [isAdminRoute, isResetPasswordRoute, currentUser, isLoading, currentRoute, posts]);
+
   // Accurate GA4 SPA page_view tracking on public routes (excludes /admin & /reset-password, prevents duplicates)
   useEffect(() => {
     const pathname = location.pathname || '/';
@@ -427,11 +471,13 @@ export default function App() {
     }
 
     const timer = window.setTimeout(() => {
-      trackPageView(pathname, location.search, document.title);
-    }, 60);
+      const currentTitle = (document.title || '').trim();
+      if (currentTitle.startsWith('Loading…')) return;
+      trackPageView(pathname, location.search, currentTitle || 'MP Exam Update');
+    }, 80);
 
     return () => window.clearTimeout(timer);
-  }, [location.pathname, location.search, currentRoute, isLoading]);
+  }, [location.pathname, location.search, currentRoute, isLoading, posts.length]);
 
   // Standardized path-based navigation handler for all child views
   const navigate = useCallback((route: string) => {

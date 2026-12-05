@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { DEFAULT_BASE_URL, normalizeCanonicalUrl } from '../../utils/sitemapGenerator';
+import { DEFAULT_BASE_URL, normalizeCanonicalUrl, normalizeImageUrl } from '../../utils/sitemapGenerator';
 import { getDeadlineInfo, parsePortalDateToIso } from '../../utils/deadlineStatus';
 
 export interface BreadcrumbItem {
@@ -119,15 +119,12 @@ export const SEOHead: React.FC<SEOProps> = ({
       setMeta('name', 'keywords', keywords);
     }
 
-    // 4. Canonical URL (Always normalize to https://mpexamupdates.in non-www, no hash/query)
+    // 4. Canonical URL (Always normalize to https://www.mpexamupdates.in, no hash/query)
     const fallbackPath = typeof window !== 'undefined' ? window.location.pathname : '/';
     const currentUrl = normalizeCanonicalUrl(canonicalUrl || `${DEFAULT_BASE_URL}${fallbackPath}`);
     setLink('canonical', currentUrl);
 
-    const normalizedOgImage = (ogImage || `${DEFAULT_BASE_URL}/og-banner.svg`).replace(
-      /^https?:\/\/(www\.)?mpexamupdates\.in/i,
-      DEFAULT_BASE_URL
-    );
+    const normalizedOgImage = normalizeImageUrl(ogImage, DEFAULT_BASE_URL);
 
     // 5. Open Graph Tags
     setMeta('property', 'og:title', formattedTitle);

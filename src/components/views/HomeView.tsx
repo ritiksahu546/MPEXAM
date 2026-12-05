@@ -22,7 +22,14 @@ import {
   QUALIFICATION_BUCKETS,
   getPostQualifications
 } from '../../utils/qualificationClassifier';
-import { trackSiteSearch, trackCategoryClick } from '../../utils/analytics';
+import {
+  trackSiteSearch,
+  trackSearchSubmit,
+  trackCategoryClick,
+  trackJobCardClick,
+  trackFilterClick
+} from '../../utils/analytics';
+import { DEFAULT_BASE_URL } from '../../utils/sitemapGenerator';
 import {
   Search,
   ChevronRight,
@@ -228,6 +235,7 @@ export const HomeView: React.FC<Props> = ({
     e.preventDefault();
     const trimmed = searchQuery.trim();
     if (trimmed) {
+      trackSearchSubmit(trimmed, 'hero_search');
       trackSiteSearch(trimmed, 'hero_search');
       onNavigate(`search?q=${encodeURIComponent(trimmed)}`);
     } else {
@@ -341,7 +349,7 @@ export const HomeView: React.FC<Props> = ({
           settings.siteDescription ||
           'मध्य प्रदेश एवं केंद्र सरकार की नवीनतम सरकारी नौकरियां (MP Govt Jobs), MPPSC, MPESB (व्यापम), एमपी पुलिस, शिक्षक भर्ती, एडमिट कार्ड, रिजल्ट एवं उत्तर कुंजी की सटीक जानकारी।'
         }
-        canonicalUrl="https://mpexamupdates.in/"
+        canonicalUrl={`${DEFAULT_BASE_URL}/`}
         ogType="website"
         faqs={homepageFaqs}
       />
@@ -386,6 +394,7 @@ export const HomeView: React.FC<Props> = ({
                   key={keyword}
                   type="button"
                   onClick={() => {
+                    trackSearchSubmit(keyword, 'hero_trending_chip');
                     trackSiteSearch(keyword, 'hero_trending_chip');
                     onNavigate(`search?q=${encodeURIComponent(keyword)}`);
                   }}
@@ -495,6 +504,7 @@ export const HomeView: React.FC<Props> = ({
                   href={`/job/${post.slug}`}
                   onClick={(e) => {
                     e.preventDefault();
+                    trackJobCardClick(post, 'home_featured');
                     onSelectPost(post.slug);
                   }}
                   className="p-3.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200 hover:border-[#0f2b5b] transition-colors flex items-start justify-between gap-3 group"
@@ -554,7 +564,10 @@ export const HomeView: React.FC<Props> = ({
                     role="tab"
                     type="button"
                     aria-selected={mobileBoardTab === board.id}
-                    onClick={() => setMobileBoardTab(board.id)}
+                    onClick={() => {
+                      setMobileBoardTab(board.id);
+                      trackFilterClick('board_tab', board.id, board.tabLabel, 'home_board_tabs');
+                    }}
                     className={`min-h-[44px] px-2 rounded-lg text-[13px] font-bold transition-colors cursor-pointer ${
                       mobileBoardTab === board.id
                         ? 'bg-[#0f2b5b] text-white shadow-2xs'
@@ -667,6 +680,7 @@ export const HomeView: React.FC<Props> = ({
                   href={`/job/${post.slug}`}
                   onClick={(e) => {
                     e.preventDefault();
+                    trackJobCardClick(post, 'home_closing_soon');
                     onSelectPost(post.slug);
                   }}
                   className="h-full p-4 rounded-xl border border-slate-200 hover:border-[#0f2b5b] bg-slate-50/70 hover:bg-white transition-all flex flex-col justify-between gap-3 group"
@@ -801,6 +815,7 @@ export const HomeView: React.FC<Props> = ({
               href={dept.href}
               onClick={(e) => {
                 e.preventDefault();
+                trackFilterClick('department', dept.route, dept.name, 'home_departments', dept.href);
                 onNavigate(dept.route);
               }}
               className="bg-white border border-slate-200 hover:border-[#0f2b5b] rounded-xl p-3.5 transition-colors group flex items-start gap-2.5 min-h-[68px]"
@@ -851,6 +866,7 @@ export const HomeView: React.FC<Props> = ({
                   href={`/job/${post.slug}`}
                   onClick={(e) => {
                     e.preventDefault();
+                    trackJobCardClick(post, 'home_exam_calendar');
                     onSelectPost(post.slug);
                   }}
                   className="py-3.5 block group space-y-1.5"
@@ -902,6 +918,7 @@ export const HomeView: React.FC<Props> = ({
                           href={`/job/${post.slug}`}
                           onClick={(e) => {
                             e.preventDefault();
+                            trackJobCardClick(post, 'home_exam_calendar');
                             onSelectPost(post.slug);
                           }}
                           className="text-[#0f2b5b] hover:underline line-clamp-1 block"
@@ -921,6 +938,7 @@ export const HomeView: React.FC<Props> = ({
                           href={`/job/${post.slug}`}
                           onClick={(e) => {
                             e.preventDefault();
+                            trackJobCardClick(post, 'home_exam_calendar');
                             onSelectPost(post.slug);
                           }}
                           className="text-[13px] font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap"
@@ -976,6 +994,7 @@ export const HomeView: React.FC<Props> = ({
                       href={`/job/${post.slug}`}
                       onClick={(e) => {
                         e.preventDefault();
+                        trackJobCardClick(post, 'home_answer_keys');
                         onSelectPost(post.slug);
                       }}
                       className="py-3 flex items-center justify-between gap-3 group min-h-[44px]"
@@ -1024,6 +1043,7 @@ export const HomeView: React.FC<Props> = ({
                       href={`/job/${post.slug}`}
                       onClick={(e) => {
                         e.preventDefault();
+                        trackJobCardClick(post, 'home_syllabus');
                         onSelectPost(post.slug);
                       }}
                       className="py-3 flex items-center justify-between gap-3 group min-h-[44px]"
@@ -1065,6 +1085,13 @@ export const HomeView: React.FC<Props> = ({
                 href={`/jobs?qualification=${q.key}`}
                 onClick={(e) => {
                   e.preventDefault();
+                  trackFilterClick(
+                    'qualification',
+                    q.key,
+                    q.shortLabel,
+                    'home_qualifications',
+                    `/jobs?qualification=${q.key}`
+                  );
                   onNavigate(`jobs?qualification=${q.key}`);
                 }}
                 className="p-3 rounded-xl border border-slate-200 hover:border-[#0f2b5b] bg-slate-50/70 hover:bg-white transition-colors text-center group min-h-[76px] flex flex-col items-center justify-center"
