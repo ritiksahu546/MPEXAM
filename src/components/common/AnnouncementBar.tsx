@@ -10,19 +10,23 @@ interface Props {
 export const AnnouncementBar: React.FC<Props> = ({ settings, onNavigate }) => {
   const isSectionEnabled = settings.homepageSections?.announcementBar !== false;
   const isBarEnabled = (settings.announcement?.enabled ?? settings.tickerEnabled) !== false;
+  const items = (settings.announcement?.items || []).filter(
+    item => Boolean(item?.text?.trim()) && Boolean(item?.link?.trim())
+  );
   const text = (settings.announcement?.text || settings.tickerText || '').trim();
-  const link = (settings.announcement?.link || settings.tickerLink || '').trim();
+  const link = (settings.announcement?.link || settings.tickerLink || items[0]?.link || '').trim();
 
-  if (!isSectionEnabled || !isBarEnabled || !text) {
+  if (!isSectionEnabled || !isBarEnabled || (!text && items.length === 0)) {
     return null;
   }
 
-  const isExternal = link.startsWith('http://') || link.startsWith('https://');
+  const isExternalUrl = (url: string) => url.startsWith('http://') || url.startsWith('https://');
+  const isExternal = isExternalUrl(link);
 
-  const handleClick = (e: React.MouseEvent) => {
-    if (link && !isExternal) {
+  const handleLinkClick = (e: React.MouseEvent, targetUrl: string) => {
+    if (targetUrl && !isExternalUrl(targetUrl)) {
       e.preventDefault();
-      const cleanPath = link.replace(/^#\/?/, '').replace(/^\//, '');
+      const cleanPath = targetUrl.replace(/^#\/?/, '').replace(/^\//, '');
       onNavigate(cleanPath);
     }
   };
@@ -39,14 +43,36 @@ export const AnnouncementBar: React.FC<Props> = ({ settings, onNavigate }) => {
             <span>सूचना</span>
           </span>
           <p className="text-slate-100 font-medium leading-snug break-words">
-            {text}
+            {items.length > 0
+              ? items.map((item, idx) => {
+                  const itemExternal = isExternalUrl(item.link);
+                  return (
+                    <React.Fragment key={item.link}>
+                      {idx > 0 && (
+                        <span className="mx-2 text-slate-400" aria-hidden="true">
+                          |
+                        </span>
+                      )}
+                      <a
+                        href={item.link}
+                        onClick={e => handleLinkClick(e, item.link)}
+                        target={itemExternal ? '_blank' : undefined}
+                        rel={itemExternal ? 'noopener noreferrer' : undefined}
+                        className="text-slate-100 hover:text-amber-300 hover:underline transition-colors"
+                      >
+                        {item.text}
+                      </a>
+                    </React.Fragment>
+                  );
+                })
+              : text}
           </p>
         </div>
 
         {link && (
           <a
             href={link}
-            onClick={handleClick}
+            onClick={e => handleLinkClick(e, link)}
             target={isExternal ? '_blank' : undefined}
             rel={isExternal ? 'noopener noreferrer' : undefined}
             className="inline-flex items-center gap-1 text-white bg-[#15803d] hover:bg-[#166534] font-semibold text-xs px-3 py-1 rounded-md shrink-0 whitespace-nowrap transition-colors"

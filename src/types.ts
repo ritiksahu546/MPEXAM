@@ -198,6 +198,10 @@ export interface SiteSettings {
     text: string;
     link: string;
     enabled: boolean;
+    items?: Array<{
+      text: string;
+      link: string;
+    }>;
   };
   homepageSections?: HomepageSectionsConfig;
 }

@@ -855,6 +855,24 @@ export const saveHomepageSections = updateHomepageSections;
 // 7. SITE SETTINGS API
 // ==========================================
 
+function normalizeSiteSettings(raw: SiteSettings): SiteSettings {
+  const annLink = (raw.announcement?.link || raw.tickerLink || '').trim().toLowerCase();
+  const annText = (raw.announcement?.text || raw.tickerText || '').trim();
+  const isLegacyBrokenAnnouncement =
+    annLink.includes('nhm-mp-staff-nurse-recruitment-2026') ||
+    annText.includes('NHM MP स्टाफ नर्स');
+
+  if (isLegacyBrokenAnnouncement) {
+    return {
+      ...raw,
+      tickerText: INITIAL_SITE_SETTINGS.announcement.text,
+      tickerLink: INITIAL_SITE_SETTINGS.announcement.link,
+      announcement: INITIAL_SITE_SETTINGS.announcement
+    };
+  }
+  return raw;
+}
+
 export async function getSettings(): Promise<SiteSettings> {
   if (isFirebaseConfigured && db) {
     try {
@@ -864,13 +882,13 @@ export async function getSettings(): Promise<SiteSettings> {
         snap = await getDoc(doc(db, 'settings', 'general'));
       }
       if (snap.exists()) {
-        const data = snap.data() as SiteSettings;
+        const data = normalizeSiteSettings(snap.data() as SiteSettings);
         localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data));
         return data;
       }
       // Document does not exist yet in Firestore (initial setup) -> return default
       const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return stored ? JSON.parse(stored) : INITIAL_SITE_SETTINGS;
+      return stored ? normalizeSiteSettings(JSON.parse(stored)) : INITIAL_SITE_SETTINGS;
     } catch (error) {
       if (isFirestorePermissionError(error)) {
         logPermissionNoticeOnce();
@@ -881,7 +899,7 @@ export async function getSettings(): Promise<SiteSettings> {
     }
   }
   const stored = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-  return stored ? JSON.parse(stored) : INITIAL_SITE_SETTINGS;
+  return stored ? normalizeSiteSettings(JSON.parse(stored)) : INITIAL_SITE_SETTINGS;
 }
 
 export async function updateSettings(settings: SiteSettings): Promise<SiteSettings> {

@@ -778,8 +778,22 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   adSensePublisherId: '',
   searchConsoleCode: '',
   announcement: {
-    text: '📢 नई भर्तियां (Nov–Dec 2026): NHM MP स्टाफ नर्स (301 पद) व रेलवे स्टेशन मास्टर (1,265 पद) ऑनलाइन आवेदन जारी | MP High Court AG-3 एडमिट कार्ड जारी',
-    link: '/job/nhm-mp-staff-nurse-recruitment-2026',
-    enabled: true
+    text: 'UPSC NDA & NA (I) Examination 2027 (394 पद, अंतिम तिथि 22 Dec 2026) | UPSC CDS (I) Examination 2027 (451 पद, अंतिम तिथि 22 Dec 2026) | RRB NTPC Graduate CBT-1 Exam Date 2026 (परीक्षा 23–31 Dec 2026)',
+    link: '/job/upsc-nda-na-examination-i-2027',
+    enabled: true,
+    items: [
+      {
+        text: 'UPSC NDA & NA (I) Examination 2027 — 394 पद, अंतिम तिथि 22 Dec 2026',
+        link: '/job/upsc-nda-na-examination-i-2027',
+      },
+      {
+        text: 'UPSC CDS (I) Examination 2027 — 451 पद, अंतिम तिथि 22 Dec 2026',
+        link: '/job/upsc-cds-examination-i-2027',
+      },
+      {
+        text: 'RRB NTPC Graduate CBT-1 Exam Date 2026 — परीक्षा 23–31 Dec 2026',
+        link: '/job/rrb-ntpc-graduate-cbt-1-exam-date-2026',
+      },
+    ],
   }
 };
