@@ -427,6 +427,45 @@ export const JobsListView: React.FC<Props> = ({
   const isCategoriesHub = canonicalPath === 'categories';
   const resultCountLabel = `${filteredPosts.length} ${filteredPosts.length === 1 ? 'result' : 'results'}`;
 
+  // Automatically set noindex on empty category/hub listing pages until they have at least one matching post
+  const baseListingPostCount = useMemo(() => {
+    return posts.filter(post => {
+      if (selectedScope === 'mp' && !isMpGovtPost(post)) return false;
+      if (selectedScope === 'central' && !isCentralGovtPost(post)) return false;
+      if (selectedCategory !== 'all') {
+        if (!doesPostMatchCategory(post, activeCategoryObj, selectedCategory)) return false;
+      }
+      if (selectedType !== 'all') {
+        if (selectedType === 'admit_card') {
+          if (!doesPostMatchCategory(post, null, 'admit-card')) return false;
+        } else if (selectedType === 'result') {
+          if (!doesPostMatchCategory(post, null, 'results')) return false;
+        } else if (selectedType === 'answer_key') {
+          if (!doesPostMatchCategory(post, null, 'answer-key')) return false;
+        } else if (post.postType !== selectedType) {
+          return false;
+        }
+      }
+      if (selectedTag && selectedTag !== 'all') {
+        const normTag = selectedTag.toLowerCase().trim();
+        const tagMatches = post.tags?.some(t => t.toLowerCase().trim() === normTag);
+        if (!tagMatches) return false;
+      }
+      return true;
+    }).length;
+  }, [posts, selectedScope, selectedCategory, activeCategoryObj, selectedType, selectedTag]);
+
+  const isCategoryOrHubListing =
+    !isCategoriesHub &&
+    (selectedCategory !== 'all' ||
+      selectedType !== 'all' ||
+      selectedTag !== 'all' ||
+      ['results', 'admit-cards', 'answer-keys', 'admissions', 'mp-jobs', 'central-jobs'].includes(
+        canonicalPath || ''
+      ));
+
+  const effectiveNoindex = noindex || (isCategoryOrHubListing && baseListingPostCount === 0);
+
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-4 space-y-5">
       {/* Dynamic SEO Meta */}
@@ -434,7 +473,7 @@ export const JobsListView: React.FC<Props> = ({
         title={seoTitle}
         description={seoDescription}
         canonicalUrl={computedCanonical}
-        noindex={noindex}
+        noindex={effectiveNoindex}
         ogType="website"
         breadcrumbs={
           activeCategoryObj

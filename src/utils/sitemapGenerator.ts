@@ -44,8 +44,9 @@ export function normalizeCanonicalUrl(rawUrl?: string | null, baseUrl: string = 
 export function normalizeImageUrl(rawUrl?: string | null, baseUrl: string = DEFAULT_BASE_URL): string {
   const cleanBase = baseUrl.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, DEFAULT_BASE_URL).replace(/\/+$/, '');
   const trimmed = String(rawUrl || '').trim();
-  if (!trimmed || trimmed.startsWith('data:')) {
-    return `${cleanBase}/og-banner.svg`;
+  const withoutQuery = trimmed.split('?')[0].split('#')[0].toLowerCase();
+  if (!trimmed || trimmed.startsWith('data:') || withoutQuery.endsWith('.svg')) {
+    return `${cleanBase}/og-banner.png`;
   }
   if (/^https?:\/\/(www\.)?mpexamupdates\.in/i.test(trimmed)) {
     return trimmed.replace(/^https?:\/\/(www\.)?mpexamupdates\.in/i, cleanBase);

@@ -430,7 +430,7 @@ export function isCentralGovtPost(post: Post): boolean {
     .join(' ')
     .toLowerCase();
 
-  return /\b(central|ssc|upsc|rrb|railway|ibps|sbi|rbi|bank|banking|army|navy|airforce|agniveer|crpf|bsf|cisf|itbp|nda|cds|drdo|isro|post office|india post|gds|aiims|kvs|nvs|ctet|ntpc|bhel|ongc)\b|केंद्र सरकार|रेलवे|बैंकिंग|एसएससी|यूपीएससी/.test(
+  return /\b(central|ssc|upsc|rrb|railway|ibps|sbi|rbi|sidbi|nabard|sebi|lic|fci|epfo|esic|bank|banking|army|navy|airforce|agniveer|crpf|bsf|cisf|itbp|nda|cds|drdo|isro|post office|india post|gds|aiims|kvs|nvs|ctet|ntpc|bhel|ongc)\b|केंद्र सरकार|रेलवे|बैंकिंग|एसएससी|यूपीएससी/.test(
     hay
   );
 }

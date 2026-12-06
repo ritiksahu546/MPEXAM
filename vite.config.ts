@@ -38,11 +38,29 @@ function loadTargetFirebaseConfig(mode: string) {
   };
 }
 
+const LEGACY_301_REDIRECTS: Record<string, string> = {
+  '/admit-card': '/admit-cards',
+  '/result': '/results',
+  '/job/ssc-je-recruitment-2026-apply-online': '/jobs',
+  '/job/ssc-chsl-recruitment-2026-apply-online': '/jobs',
+};
+
 function sitemapDevPlugin(): Plugin {
   return {
     name: 'sitemap-dev-plugin',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url || '';
+        const [pathname, query] = rawUrl.split('?');
+        const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname;
+        const redirectTarget = LEGACY_301_REDIRECTS[normalizedPath];
+        if (redirectTarget) {
+          res.statusCode = 301;
+          res.setHeader('Location', query ? `${redirectTarget}?${query}` : redirectTarget);
+          res.end();
+          return;
+        }
+
         if (req.url === '/sitemap.xml') {
           try {
             const { getLiveSitemapXml } = await import('./src/services/sitemapFetcher');
@@ -72,6 +90,42 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (
+              id.includes('/react-dom/') ||
+              id.includes('/react-router') ||
+              id.includes('/react/') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('@firebase/firestore') || id.includes('firebase/firestore')) {
+              return 'vendor-firestore';
+            }
+            if (id.includes('@firebase/auth') || id.includes('firebase/auth')) {
+              return 'vendor-firebase-auth';
+            }
+            if (id.includes('@firebase/') || id.includes('/firebase/')) {
+              return 'vendor-firebase-core';
+            }
+            if (id.includes('lucide-react')) {
+              return 'vendor-icons';
+            }
+            if (id.includes('dompurify')) {
+              return 'vendor-sanitize';
+            }
+            if (id.includes('/motion/') || id.includes('framer-motion')) {
+              return 'vendor-motion';
+            }
+            return undefined;
+          },
+        },
       },
     },
     server: {

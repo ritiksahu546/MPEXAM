@@ -42,14 +42,6 @@ import { Header } from './components/common/Header';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Footer } from './components/common/Footer';
-import { SearchModal } from './components/modals/SearchModal';
-import { HomeView } from './components/views/HomeView';
-import { JobDetailView } from './components/views/JobDetailView';
-import { JobsListView } from './components/views/JobsListView';
-import { SavedJobsView } from './components/views/SavedJobsView';
-import { StaticPageView } from './components/views/StaticPageView';
-import { SitemapView } from './components/views/SitemapView';
-import { NotFoundView } from './components/views/NotFoundView';
 import { LoadingSkeleton } from './components/common/LoadingSkeleton';
 import { DataErrorState } from './components/common/DataErrorState';
 import { INITIAL_SITE_SETTINGS } from './data/initialData';
@@ -58,6 +50,15 @@ import { getRelevantRelatedPosts } from './utils/relatedPosts';
 import { trackPageView, isExcludedAnalyticsRoute } from './utils/analytics';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
+
+const HomeView = React.lazy(() => import('./components/views/HomeView').then(m => ({ default: m.HomeView })));
+const JobDetailView = React.lazy(() => import('./components/views/JobDetailView').then(m => ({ default: m.JobDetailView })));
+const JobsListView = React.lazy(() => import('./components/views/JobsListView').then(m => ({ default: m.JobsListView })));
+const SavedJobsView = React.lazy(() => import('./components/views/SavedJobsView').then(m => ({ default: m.SavedJobsView })));
+const StaticPageView = React.lazy(() => import('./components/views/StaticPageView').then(m => ({ default: m.StaticPageView })));
+const SitemapView = React.lazy(() => import('./components/views/SitemapView').then(m => ({ default: m.SitemapView })));
+const NotFoundView = React.lazy(() => import('./components/views/NotFoundView').then(m => ({ default: m.NotFoundView })));
+const SearchModal = React.lazy(() => import('./components/modals/SearchModal').then(m => ({ default: m.SearchModal })));
 
 const AdminDashboard = React.lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const AdminLoginView = React.lazy(() => import('./components/admin/AdminLoginView').then(m => ({ default: m.AdminLoginView })));
@@ -235,7 +236,7 @@ export default function App() {
     const rawPath = location.pathname.replace(/^\//, '').split('?')[0].replace(/\/+$/, '');
     const lowerPath = rawPath.toLowerCase();
 
-    // Singular -> plural canonical route redirects
+    // Singular -> plural & legacy 404 canonical route redirects
     const singularToPluralMap: Record<string, string> = {
       'admit-card': '/admit-cards',
       'job': '/jobs',
@@ -246,7 +247,9 @@ export default function App() {
       'mp-job': '/mp-jobs',
       'central-job': '/central-jobs',
       'saved-job': '/saved-jobs',
-      'syllabus': '/category/syllabus'
+      'syllabus': '/category/syllabus',
+      'job/ssc-je-recruitment-2026-apply-online': '/jobs',
+      'job/ssc-chsl-recruitment-2026-apply-online': '/jobs'
     };
 
     if (singularToPluralMap[lowerPath]) {
@@ -453,9 +456,20 @@ export default function App() {
     // Skip transient alias paths that immediately redirect via routerNavigate(..., { replace: true })
     const rawPath = pathname.replace(/^\//, '').split('?')[0].replace(/\/+$/, '');
     if (
-      ['admit-card', 'job', 'result', 'answer-key', 'admission', 'category', 'mp-job', 'central-job', 'saved-job', 'syllabus'].includes(
-        rawPath.toLowerCase()
-      )
+      [
+        'admit-card',
+        'job',
+        'result',
+        'answer-key',
+        'admission',
+        'category',
+        'mp-job',
+        'central-job',
+        'saved-job',
+        'syllabus',
+        'job/ssc-je-recruitment-2026-apply-online',
+        'job/ssc-chsl-recruitment-2026-apply-online'
+      ].includes(rawPath.toLowerCase())
     ) {
       return;
     }
@@ -1099,7 +1113,9 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 py-4 sm:py-6">
-        {renderCurrentView()}
+        <Suspense fallback={<LoadingSkeleton />}>
+          {renderCurrentView()}
+        </Suspense>
       </div>
 
       {/* Footer */}
@@ -1123,13 +1139,17 @@ export default function App() {
         isMenuOpen={isMobileMenuOpen}
       />
 
-      {/* Global Interactive Search Modal (Ctrl + K) */}
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        posts={publishedPosts}
-        onSelectPost={handleSelectPost}
-      />
+      {/* Global Interactive Search Modal (Ctrl + K) - loaded lazily on demand */}
+      {isSearchOpen && (
+        <Suspense fallback={null}>
+          <SearchModal
+            isOpen={isSearchOpen}
+            onClose={() => setIsSearchOpen(false)}
+            posts={publishedPosts}
+            onSelectPost={handleSelectPost}
+          />
+        </Suspense>
+      )}
 
       {/* Privacy & Google Consent Mode v2 Cookie Banner (Public Pages Only) */}
       <CookieConsentBanner

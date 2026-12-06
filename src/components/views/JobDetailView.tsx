@@ -20,6 +20,11 @@ import {
   isValidExternalUrl,
   isDistinctExternalUrl
 } from '../../utils/deadlineStatus';
+import {
+  isEligibleJobPosting,
+  isNationalJobPost,
+  resolveEmploymentType
+} from '../../utils/jobPostingSchema';
 import { INITIAL_CATEGORIES } from '../../data/initialData';
 import { getRelevantRelatedPosts } from '../../utils/relatedPosts';
 import {
@@ -519,7 +524,7 @@ export const JobDetailView: React.FC<Props> = ({
         canonicalUrl={canonicalPathUrl}
         noindex={false}
         ogType="article"
-        ogImage={validFeaturedImage || `${DEFAULT_BASE_URL}/og-banner.svg`}
+        ogImage={validFeaturedImage || `${DEFAULT_BASE_URL}/og-banner.png`}
         publishedTime={post.publishedAt || post.createdAt}
         modifiedTime={post.updatedAt || post.publishedAt || post.createdAt}
         breadcrumbs={[
@@ -529,17 +534,21 @@ export const JobDetailView: React.FC<Props> = ({
         ]}
         faqs={post.faqs}
         jobPosting={
-          post.postType === 'job' && !isExpired
+          isEligibleJobPosting(post) && !isExpired
             ? {
-                title: post.title,
+                title: post.title || post.titleHindi,
                 description: post.excerpt || post.title,
+                identifier: post.slug || post.id,
                 datePosted: post.publishedAt || post.createdAt,
                 validThrough: post.applicationLastDate,
-                organization: post.organization || 'Government of Madhya Pradesh',
+                organization:
+                  post.organization ||
+                  (isNationalJobPost(post) ? 'Government of India' : 'Government of Madhya Pradesh'),
                 officialWebsite: post.officialWebsite,
                 location: post.location,
                 salary: post.salary,
-                employmentType: post.employmentType
+                employmentType: resolveEmploymentType(post.employmentType, `${post.title || ''} ${post.titleHindi || ''}`),
+                isNational: isNationalJobPost(post)
               }
             : undefined
         }

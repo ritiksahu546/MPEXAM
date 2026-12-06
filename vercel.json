@@ -3,6 +3,26 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/admit-card",
+      "destination": "/admit-cards",
+      "statusCode": 301
+    },
+    {
+      "source": "/result",
+      "destination": "/results",
+      "statusCode": 301
+    },
+    {
+      "source": "/job/ssc-je-recruitment-2026-apply-online",
+      "destination": "/jobs",
+      "statusCode": 301
+    },
+    {
+      "source": "/job/ssc-chsl-recruitment-2026-apply-online",
+      "destination": "/jobs",
+      "statusCode": 301
+    },
+    {
       "source": "/category/central-government-jobs",
       "destination": "/category/central-jobs",
       "permanent": true

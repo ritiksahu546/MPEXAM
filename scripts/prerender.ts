@@ -13,6 +13,12 @@ import {
   doesPostMatchCategory,
   formatDateToYMD
 } from '../src/utils/sitemapGenerator';
+import {
+  isEligibleJobPosting,
+  isNationalJobPost,
+  resolveEmploymentType,
+  buildJobPostingJsonLd
+} from '../src/utils/jobPostingSchema';
 import { generateAndWriteSitemap } from './build-sitemap';
 
 const BASE_URL = DEFAULT_BASE_URL; // https://www.mpexamupdates.in
@@ -319,7 +325,9 @@ export async function runPrerender(): Promise<void> {
       'url': `${BASE_URL}/`,
       'logo': {
         '@type': 'ImageObject',
-        'url': `${BASE_URL}/favicon.svg`
+        'url': `${BASE_URL}/og-banner.png`,
+        'width': 1200,
+        'height': 630
       }
     }
   ];
@@ -390,6 +398,7 @@ export async function runPrerender(): Promise<void> {
       title: 'मध्य प्रदेश नवीनतम सरकारी नौकरियां (MP Latest Govt Jobs 2026) | MP Exam Update',
       description: 'मध्य प्रदेश की नवीनतम सरकारी नौकरियां, एमपीपीएससी, व्यापम (MPESB), पुलिस कांस्टेबल, सब-इंस्पेक्टर, शिक्षक और केंद्रीय भर्ती 2026 की पात्रता व ऑनलाइन आवेदन लिंक।',
       canonicalUrl: `${BASE_URL}/jobs`,
+      noindex: jobPosts.length === 0,
       ogType: 'website',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -421,6 +430,7 @@ export async function runPrerender(): Promise<void> {
       title: 'मध्य प्रदेश प्रवेश पत्र (MP Admit Card 2026) डाउनलोड | MP Exam Update',
       description: 'MPPSC, MPESB (व्यापम), एमपी पुलिस, एसएससी और अन्य प्रतियोगी परीक्षाओं के एडमिट कार्ड / प्रवेश पत्र डाउनलोड लिंक और परीक्षा तिथि सूचना।',
       canonicalUrl: `${BASE_URL}/admit-cards`,
+      noindex: admitCardPosts.length === 0,
       ogType: 'website',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -452,6 +462,7 @@ export async function runPrerender(): Promise<void> {
       title: 'मध्य प्रदेश परीक्षा परिणाम (MP Sarkari Results 2026) | MP Exam Update',
       description: 'मध्य प्रदेश सरकारी परीक्षा परिणाम, MPPSC व MPESB चयन सूची, मेरिट लिस्ट और कट-ऑफ अंक 2026 की आधिकारिक जानकारी।',
       canonicalUrl: `${BASE_URL}/results`,
+      noindex: resultPosts.length === 0,
       ogType: 'website',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -483,6 +494,7 @@ export async function runPrerender(): Promise<void> {
       title: 'मध्य प्रदेश परीक्षा उत्तर कुंजी (MP Exam Answer Key 2026) | MP Exam Update',
       description: 'मध्य प्रदेश प्रतियोगी परीक्षाओं (MPPSC, MPESB व्यापम, पुलिस, शिक्षक भर्ती) की आधिकारिक उत्तर कुंजी, मॉडल उत्तर और आपत्ति दर्ज करने के सीधे लिंक।',
       canonicalUrl: `${BASE_URL}/answer-keys`,
+      noindex: answerKeyPosts.length === 0,
       ogType: 'website',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -820,6 +832,7 @@ export async function runPrerender(): Promise<void> {
       title: `${displayLabel} भर्ती एवं परीक्षा अपडेट 2026 | MP Exam Update`,
       description: catDescription.slice(0, 165),
       canonicalUrl: `${BASE_URL}/category/${canonicalSlug}`,
+      noindex: matchingPosts.length === 0,
       ogType: 'website',
       jsonLd: [
         {
@@ -911,7 +924,9 @@ export async function runPrerender(): Promise<void> {
         'url': `${BASE_URL}/`,
         'logo': {
           '@type': 'ImageObject',
-          'url': `${BASE_URL}/og-banner.svg`
+          'url': `${BASE_URL}/og-banner.png`,
+          'width': 1200,
+          'height': 630
         }
       },
       'mainEntityOfPage': {
@@ -959,43 +974,29 @@ export async function runPrerender(): Promise<void> {
       ]
     });
 
-    // 3. JobPosting schema ONLY if post represents an active (non-expired) genuine job
-    if (post.postType === 'job' && !expired) {
-      const jobLd: any = {
-        '@context': 'https://schema.org',
-        '@type': 'JobPosting',
-        'title': post.title || post.titleHindi,
-        'description': cleanSummary,
-        'hiringOrganization': {
-          '@type': 'Organization',
-          'name': dept
+    // 3. JobPosting schema ONLY if post represents an active (non-expired) genuine recruitment (excludes exam-date-only posts)
+    if (isEligibleJobPosting(post) && !expired) {
+      const nationalPost = isNationalJobPost(post);
+      const jobOrg =
+        post.organization ||
+        (nationalPost ? 'Government of India' : 'Government of Madhya Pradesh');
+
+      const jobLd = buildJobPostingJsonLd(
+        {
+          title: post.title || post.titleHindi,
+          description: cleanSummary,
+          identifier: cleanSlug || post.id,
+          datePosted: pubDate ? pubDate.split('T')[0] : undefined,
+          validThrough: post.applicationLastDate,
+          organization: jobOrg,
+          officialWebsite: post.officialWebsite,
+          location: post.location,
+          salary: post.salary,
+          employmentType: resolveEmploymentType(post.employmentType, `${post.title || ''} ${post.titleHindi || ''}`),
+          isNational: nationalPost
         },
-        'jobLocation': {
-          '@type': 'Place',
-          'address': {
-            '@type': 'PostalAddress',
-            'addressRegion': post.location || 'Madhya Pradesh',
-            'addressCountry': 'IN'
-          }
-        }
-      };
-
-      if (post.officialWebsite && post.officialWebsite.startsWith('http') && !post.officialWebsite.includes('mpexamupdates.in')) {
-        jobLd.hiringOrganization.sameAs = post.officialWebsite;
-      }
-
-      if (pubDate) {
-        jobLd.datePosted = pubDate.split('T')[0];
-      }
-
-      const validThroughYmd = formatDateToYMD(post.applicationLastDate);
-      if (validThroughYmd) {
-        jobLd.validThrough = validThroughYmd;
-      }
-
-      if (post.employmentType) {
-        jobLd.employmentType = post.employmentType;
-      }
+        cleanSummary
+      );
 
       schemas.push(jobLd);
     }

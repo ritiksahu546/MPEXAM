@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { DEFAULT_BASE_URL, normalizeCanonicalUrl, normalizeImageUrl } from '../../utils/sitemapGenerator';
 import { getDeadlineInfo, parsePortalDateToIso } from '../../utils/deadlineStatus';
+import { buildJobPostingJsonLd, JobPostingInput } from '../../utils/jobPostingSchema';
 
 export interface BreadcrumbItem {
   name: string;
@@ -24,17 +25,7 @@ export interface SEOProps {
   modifiedTime?: string;
   breadcrumbs?: BreadcrumbItem[];
   faqs?: FAQItemSchema[];
-  jobPosting?: {
-    title: string;
-    description?: string;
-    datePosted?: string;
-    validThrough?: string;
-    organization: string;
-    officialWebsite?: string;
-    location?: string;
-    salary?: string;
-    employmentType?: string;
-  };
+  jobPosting?: JobPostingInput;
 }
 
 export function parseIsoDateOnly(input?: string): string | undefined {
@@ -69,7 +60,7 @@ export const SEOHead: React.FC<SEOProps> = ({
   canonicalUrl,
   noindex = false,
   ogType = 'website',
-  ogImage = `${DEFAULT_BASE_URL}/og-banner.svg`,
+  ogImage = `${DEFAULT_BASE_URL}/og-banner.png`,
   publishedTime,
   modifiedTime,
   breadcrumbs,
@@ -133,6 +124,11 @@ export const SEOHead: React.FC<SEOProps> = ({
     setMeta('property', 'og:url', currentUrl);
     setMeta('property', 'og:site_name', 'MP Exam Update');
     setMeta('property', 'og:image', normalizedOgImage);
+    if (normalizedOgImage.endsWith('/og-banner.png')) {
+      setMeta('property', 'og:image:width', '1200');
+      setMeta('property', 'og:image:height', '630');
+      setMeta('property', 'og:image:type', 'image/png');
+    }
 
     if (publishedTime) {
       const isoPub = parseIsoDateTime(publishedTime);
@@ -175,7 +171,9 @@ export const SEOHead: React.FC<SEOProps> = ({
         url: `${DEFAULT_BASE_URL}/`,
         logo: {
           '@type': 'ImageObject',
-          url: `${DEFAULT_BASE_URL}/favicon.svg`
+          url: `${DEFAULT_BASE_URL}/og-banner.png`,
+          width: 1200,
+          height: 630
         }
       });
     }
@@ -199,7 +197,9 @@ export const SEOHead: React.FC<SEOProps> = ({
           url: `${DEFAULT_BASE_URL}/`,
           logo: {
             '@type': 'ImageObject',
-            url: `${DEFAULT_BASE_URL}/og-banner.svg`
+            url: `${DEFAULT_BASE_URL}/og-banner.png`,
+            width: 1200,
+            height: 630
           }
         },
         mainEntityOfPage: {
@@ -260,48 +260,7 @@ export const SEOHead: React.FC<SEOProps> = ({
 
     // JobPosting schema ONLY if genuine active job and not expired
     if (jobPosting && jobPosting.title && jobPosting.organization && !isJobDateExpired(jobPosting.validThrough)) {
-      const jobSchema: Record<string, any> = {
-        '@context': 'https://schema.org',
-        '@type': 'JobPosting',
-        title: jobPosting.title,
-        description: jobPosting.description || description,
-        hiringOrganization: {
-          '@type': 'Organization',
-          name: jobPosting.organization
-        },
-        jobLocation: {
-          '@type': 'Place',
-          address: {
-            '@type': 'PostalAddress',
-            addressRegion: jobPosting.location || 'Madhya Pradesh',
-            addressCountry: 'IN'
-          }
-        }
-      };
-
-      if (
-        jobPosting.officialWebsite &&
-        jobPosting.officialWebsite.startsWith('http') &&
-        !jobPosting.officialWebsite.includes('mpexamupdates.in')
-      ) {
-        jobSchema.hiringOrganization.sameAs = jobPosting.officialWebsite;
-      }
-
-      const posted = parseIsoDateOnly(jobPosting.datePosted);
-      if (posted) {
-        jobSchema.datePosted = posted;
-      }
-
-      const validThrough = parseIsoDateOnly(jobPosting.validThrough);
-      if (validThrough) {
-        jobSchema.validThrough = validThrough;
-      }
-
-      if (jobPosting.employmentType) {
-        jobSchema.employmentType = jobPosting.employmentType;
-      }
-
-      schemas.push(jobSchema);
+      schemas.push(buildJobPostingJsonLd(jobPosting, description));
     }
 
     // Update or create the single #seo-json-ld script element
