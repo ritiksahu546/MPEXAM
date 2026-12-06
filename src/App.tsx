@@ -33,7 +33,8 @@ import {
   resetToSampleData,
   seedInitialDataToFirestore,
   replaceOldPostsWithLatestInFirestore,
-  INITIAL_HOMEPAGE_SECTIONS
+  INITIAL_HOMEPAGE_SECTIONS,
+  getCachedInitialSnapshot
 } from './services/storage';
 import { onAuthStateChanged, auth, logOut, testFirebaseConnection, verifyAdminAuthorization } from './services/firebase';
 
@@ -52,7 +53,8 @@ import { NotFoundView } from './components/views/NotFoundView';
 import { LoadingSkeleton } from './components/common/LoadingSkeleton';
 import { DataErrorState } from './components/common/DataErrorState';
 import { INITIAL_SITE_SETTINGS } from './data/initialData';
-import { normalizeCategorySlug, doesPostMatchCategory } from './utils/sitemapGenerator';
+import { normalizeCategorySlug } from './utils/sitemapGenerator';
+import { getRelevantRelatedPosts } from './utils/relatedPosts';
 import { trackPageView, isExcludedAnalyticsRoute } from './utils/analytics';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -94,13 +96,14 @@ function extractPasswordResetCode(): string | null {
 }
 
 export default function App() {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [adSlots, setAdSlots] = useState<AdSlotConfig[]>([]);
-  const [importantLinks, setImportantLinks] = useState<ImportantLink[]>([]);
-  const [settings, setSettings] = useState<SiteSettings>(INITIAL_SITE_SETTINGS);
-  const [homepageSections, setHomepageSections] = useState<HomepageSectionsConfig>(INITIAL_HOMEPAGE_SECTIONS);
+  const initialSnapshot = useMemo(() => getCachedInitialSnapshot(), []);
+  const [posts, setPosts] = useState<Post[]>(initialSnapshot.posts);
+  const [categories, setCategories] = useState<Category[]>(initialSnapshot.categories);
+  const [tags, setTags] = useState<Tag[]>(initialSnapshot.tags);
+  const [adSlots, setAdSlots] = useState<AdSlotConfig[]>(initialSnapshot.adSlots);
+  const [importantLinks, setImportantLinks] = useState<ImportantLink[]>(initialSnapshot.importantLinks);
+  const [settings, setSettings] = useState<SiteSettings>(initialSnapshot.settings);
+  const [homepageSections, setHomepageSections] = useState<HomepageSectionsConfig>(initialSnapshot.homepageSections);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const location = useLocation();
   const routerNavigate = useNavigate();
@@ -108,42 +111,47 @@ export default function App() {
   const [resetCode, setResetCode] = useState<string>('');
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(initialSnapshot.posts.length === 0);
   const [dataError, setDataError] = useState<string | null>(null);
+  const hasRenderedDataRef = React.useRef<boolean>(initialSnapshot.posts.length > 0);
 
-  // Load all CMS data
+  // Load CMS data: unblock render immediately when critical posts + categories arrive,
+  // while hydrating secondary settings/ads/links in parallel without flashing skeletons.
   const refreshData = useCallback(async (asAdmin = false) => {
-    setIsLoading(true);
+    if (!hasRenderedDataRef.current) {
+      setIsLoading(true);
+    }
     setDataError(null);
+
+    const secondaryPromise = Promise.allSettled([
+      getTags(),
+      getAdSlots(),
+      getImportantLinks(),
+      getSettings(),
+      getHomepageSections()
+    ]);
+
     try {
-      const [
-        fetchedPosts, 
-        fetchedCats, 
-        fetchedTags, 
-        fetchedAds, 
-        fetchedLinks, 
-        fetchedSettings,
-        fetchedSections
-      ] = await Promise.all([
+      const [fetchedPosts, fetchedCats] = await Promise.all([
         asAdmin ? getAllPostsForAdmin() : getPosts(),
-        getCategories(),
-        getTags(),
-        getAdSlots(),
-        getImportantLinks(),
-        getSettings(),
-        getHomepageSections()
+        getCategories()
       ]);
       setPosts(fetchedPosts);
       setCategories(fetchedCats);
-      setTags(fetchedTags);
-      setAdSlots(fetchedAds);
-      setImportantLinks(fetchedLinks);
-      setSettings(fetchedSettings);
-      setHomepageSections(fetchedSections);
+      hasRenderedDataRef.current = true;
+      setIsLoading(false);
+
+      const [tagsRes, adsRes, linksRes, settingsRes, sectionsRes] = await secondaryPromise;
+      if (tagsRes.status === 'fulfilled') setTags(tagsRes.value);
+      if (adsRes.status === 'fulfilled') setAdSlots(adsRes.value);
+      if (linksRes.status === 'fulfilled') setImportantLinks(linksRes.value);
+      if (settingsRes.status === 'fulfilled') setSettings(settingsRes.value);
+      if (sectionsRes.status === 'fulfilled') setHomepageSections(sectionsRes.value);
     } catch (err) {
       console.error('Error loading data:', err);
-      setDataError('डेटा लोड करने में समस्या आई। कृपया पृष्ठ को रीफ्रेश करें।');
-    } finally {
+      if (!hasRenderedDataRef.current) {
+        setDataError('डेटा लोड करने में समस्या आई। कृपया पृष्ठ को रीफ्रेश करें।');
+      }
       setIsLoading(false);
     }
   }, []);
@@ -769,13 +777,7 @@ export default function App() {
         );
       }
 
-      const categoryMatched = publishedPosts.filter(
-        p => p.id !== post.id && (p.categoryId === post.categoryId || doesPostMatchCategory(p, post.categoryId))
-      );
-      const fallbackRelated = publishedPosts.filter(
-        p => p.id !== post.id && !categoryMatched.some(c => c.id === p.id)
-      );
-      const relatedPosts = [...categoryMatched, ...fallbackRelated].slice(0, 6);
+      const relatedPosts = getRelevantRelatedPosts(post, publishedPosts, 6);
 
       return (
         <JobDetailView
@@ -925,15 +927,17 @@ export default function App() {
 
     // 7. Dedicated Category Pages (/category/:slug - Requirement #8)
     if (currentRoute.startsWith('category/')) {
-      const catSlug = currentRoute.replace('category/', '');
-      const cat = categories.find(c => c.slug === catSlug || c.id === catSlug);
+      const catSlug = normalizeCategorySlug(currentRoute.replace('category/', ''));
+      const cat = categories.find(
+        c => normalizeCategorySlug(c.slug || c.id) === catSlug || c.id === catSlug
+      );
       return (
         <JobsListView
           posts={publishedPosts}
           categories={categories}
           adSlots={adSlots}
           canonicalPath={currentRoute}
-          initialCategorySlug={cat?.id || catSlug}
+          initialCategorySlug={normalizeCategorySlug(cat?.slug || catSlug)}
           pageTitle={`${cat?.nameHindi || 'श्रेणी'} भर्ती एवं परीक्षा अपडेट 2026`}
           onNavigate={navigate}
           onSelectPost={handleSelectPost}

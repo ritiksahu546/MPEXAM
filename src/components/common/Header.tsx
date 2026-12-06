@@ -129,7 +129,7 @@ export const Header: React.FC<Props> = ({
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
       {/* Slim Single-Row Sticky Navigation Bar (56-64px tall) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3 lg:gap-6 min-w-0">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-4 xl:gap-6 min-w-0">
         {/* Zone 1: Brand + Mobile Menu Button */}
         <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
@@ -166,7 +166,7 @@ export const Header: React.FC<Props> = ({
                 {(settings.siteName || 'MP').slice(0, 2).toUpperCase()}
               </div>
             )}
-            <span className="text-base sm:text-lg font-extrabold text-[#0f2b5b] tracking-tight leading-none group-hover:text-[#163a75] transition-colors truncate">
+            <span className="text-base sm:text-lg font-extrabold text-[#0f2b5b] tracking-tight leading-none group-hover:text-[#163a75] transition-colors whitespace-nowrap">
               {settings.siteName || 'MP Exam Updates'}
             </span>
           </a>
@@ -174,7 +174,7 @@ export const Header: React.FC<Props> = ({
 
         {/* Zone 2: Single-Line Desktop Navigation Links */}
         <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-1 min-w-0">
-          <ul className="flex items-center gap-1 list-none p-0 m-0">
+          <ul className="flex items-center gap-1 xl:gap-1.5 list-none p-0 m-0">
             {primaryNavLinks.map((link) => {
               const active = isRouteActive(link.route);
               return (
@@ -186,7 +186,7 @@ export const Header: React.FC<Props> = ({
                       handleNav(link.route, link.label);
                     }}
                     aria-current={active ? 'page' : undefined}
-                    className={`px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center whitespace-nowrap shrink-0 rounded-md border-b-2 ${
+                    className={`px-2.5 xl:px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center whitespace-nowrap shrink-0 rounded-md border-b-2 ${
                       active
                         ? 'text-[#0f2b5b] border-[#0f2b5b] bg-slate-50'
                         : 'text-slate-700 border-transparent hover:text-[#0f2b5b] hover:bg-slate-50'
@@ -206,7 +206,7 @@ export const Header: React.FC<Props> = ({
                   onClick={() => setMoreOpen(prev => !prev)}
                   aria-expanded={moreOpen}
                   aria-haspopup="menu"
-                  className={`px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border-b-2 cursor-pointer ${
+                  className={`px-2.5 xl:px-3 py-2 text-[14px] font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border-b-2 cursor-pointer ${
                     moreOpen || isMoreActive
                       ? 'text-[#0f2b5b] border-[#0f2b5b] bg-slate-50'
                       : 'text-slate-700 border-transparent hover:text-[#0f2b5b] hover:bg-slate-50'

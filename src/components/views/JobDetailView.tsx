@@ -20,6 +20,8 @@ import {
   isValidExternalUrl,
   isDistinctExternalUrl
 } from '../../utils/deadlineStatus';
+import { INITIAL_CATEGORIES } from '../../data/initialData';
+import { getRelevantRelatedPosts } from '../../utils/relatedPosts';
 import {
   Calendar,
   Building2,
@@ -89,24 +91,57 @@ export const JobDetailView: React.FC<Props> = ({
   const [isBookmarked, setIsBookmarked] = useState<boolean>(() => isJobSaved(post.slug || post.id));
   const lastViewedPostRef = React.useRef<string>('');
 
+  const typeMeta = getPostTypeMeta(post.postType);
+  const effectiveCategories = categories.length > 0 ? categories : INITIAL_CATEGORIES;
   const matchedCategory =
-    categories.find(
+    effectiveCategories.find(
       c =>
         c.id === post.categoryId ||
-        normalizeCategorySlug(c.slug) === normalizeCategorySlug(post.category || post.categoryId)
-    ) || categories.find(c => doesPostMatchCategory(post, c, c.slug));
+        normalizeCategorySlug(c.slug || c.id) === normalizeCategorySlug(post.categoryId || post.category)
+    ) || effectiveCategories.find(c => doesPostMatchCategory(post, c, c.slug || c.id));
 
   const categorySlug =
-    normalizeCategorySlug(matchedCategory?.slug || post.category || post.categoryId) || 'sarkari-naukri';
-  const categoryDisplayName = matchedCategory?.nameHindi || post.categoryName || 'सरकारी भर्ती';
+    normalizeCategorySlug(matchedCategory?.slug || post.categoryId || post.category) || 'sarkari-naukri';
+  const categoryDisplayName =
+    matchedCategory?.nameHindi?.trim() ||
+    matchedCategory?.nameEnglish?.trim() ||
+    (post.categoryName || '').trim() ||
+    (post.category || '').trim() ||
+    typeMeta.labelHindi ||
+    'सरकारी भर्ती';
 
-  const typeMeta = getPostTypeMeta(post.postType);
   const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
   const isExpired = deadline.isClosed;
   const isAdmitCard = post.postType === 'admit_card';
   const isResult = post.postType === 'result';
   const isAnswerKey = post.postType === 'answer_key';
   const isJobOrAdmission = post.postType === 'job' || post.postType === 'admission';
+
+  // Show salary ONLY when genuinely verified in post data (never show empty or placeholder labels)
+  const verifiedSalary = useMemo(() => {
+    const raw = (post.salary || '').trim();
+    if (!raw) return '';
+    const lower = raw.toLowerCase();
+    if (
+      [
+        '-',
+        '—',
+        '–',
+        'n/a',
+        'na',
+        'nil',
+        'none',
+        'tba',
+        'not disclosed',
+        'not specified',
+        'as per rules',
+        'as per notification'
+      ].includes(lower)
+    ) {
+      return '';
+    }
+    return raw;
+  }, [post.salary]);
 
   // Strictly validate every CTA URL so it can NEVER link back to the current page
   const validApplyLink = isDistinctExternalUrl(post.applyLink, post.slug) ? post.applyLink : undefined;
@@ -279,9 +314,26 @@ export const JobDetailView: React.FC<Props> = ({
       ? allPosts[currentPostIndex + 1]
       : null;
 
-  // Authoritative Important Dates rows (never repeated in 3 places)
+  // Authoritative Important Dates rows (context-aware labels for Answer Keys vs Jobs vs Admit Cards)
   const importantDateRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; highlight?: boolean }> = [];
+    if (isAnswerKey) {
+      if (post.examDate) {
+        rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: post.examDate });
+      }
+      if (post.applicationStartDate) {
+        rows.push({ label: 'आपत्ति प्रारंभ तिथि (Objection Start)', value: post.applicationStartDate });
+      }
+      if (post.applicationLastDate) {
+        rows.push({
+          label: 'आपत्ति अंतिम तिथि (Objection Last Date)',
+          value: `${post.applicationLastDate}${isExpired ? ' (समाप्त)' : ''}`,
+          highlight: !isExpired
+        });
+      }
+      return rows;
+    }
+
     if (!isAdmitCard && post.applicationStartDate) {
       rows.push({ label: 'आवेदन प्रारंभ', value: post.applicationStartDate });
     }
@@ -296,14 +348,14 @@ export const JobDetailView: React.FC<Props> = ({
       rows.push({ label: 'परीक्षा तिथि', value: post.examDate, highlight: isAdmitCard });
     }
     return rows;
-  }, [isAdmitCard, post.applicationStartDate, post.applicationLastDate, post.examDate, isExpired]);
+  }, [isAdmitCard, isAnswerKey, post.applicationStartDate, post.applicationLastDate, post.examDate, isExpired]);
 
   // Show dedicated Important Dates table only when it won't duplicate a single Admit Card Exam Date already in Quick Summary
   const showImportantDatesTable = isAdmitCard
     ? importantDateRows.length > 1
     : importantDateRows.length > 0;
 
-  // Clean 2-column label/value Quick Summary grid (no repeated application dates; dedicated Exam Date row for Admit Cards)
+  // Clean 2-column label/value Quick Summary grid (real category always populated; salary shown ONLY if verified)
   const quickSummaryRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; accent?: boolean }> = [];
     if (post.organization) rows.push({ label: 'विभाग / बोर्ड', value: post.organization });
@@ -314,10 +366,10 @@ export const JobDetailView: React.FC<Props> = ({
     if (post.vacancy) rows.push({ label: 'कुल पद', value: post.vacancy, accent: true });
     if (post.qualification) rows.push({ label: 'योग्यता', value: post.qualification });
     if (post.ageLimit) rows.push({ label: 'आयु सीमा', value: post.ageLimit });
-    if (post.salary) rows.push({ label: 'वेतनमान', value: post.salary });
+    if (verifiedSalary) rows.push({ label: 'वेतनमान', value: verifiedSalary });
     if (post.location) rows.push({ label: 'कार्य स्थल', value: post.location });
     return rows;
-  }, [post, categoryDisplayName, isAdmitCard, showImportantDatesTable]);
+  }, [post, categoryDisplayName, isAdmitCard, showImportantDatesTable, verifiedSalary]);
 
   const hasAnyLinks = Boolean(
     validApplyLink ||
@@ -328,36 +380,37 @@ export const JobDetailView: React.FC<Props> = ({
       validOfficialWebsite
   );
 
+  const hasAgeInfo = Boolean((post.ageLimit || '').trim() || (post.ageRelaxation || '').trim());
+  const showHowToApplySection = Boolean((post.howToApply || '').trim()) && !isAnswerKey && !isResult;
+
   // Build Table of Contents dynamically from real populated sections
   const tocItems = useMemo(() => {
     const list: Array<{ id: string; label: string }> = [];
     if (showImportantDatesTable) list.push({ id: 'dates-heading', label: 'महत्वपूर्ण तिथियां' });
     if (post.applicationFee) list.push({ id: 'fee-heading', label: 'आवेदन शुल्क' });
     if (post.vacancy || post.qualification) list.push({ id: 'eligibility-heading', label: 'पद एवं पात्रता' });
-    if (post.ageLimit || post.salary) list.push({ id: 'age-salary-heading', label: 'आयु व वेतनमान' });
+    if (hasAgeInfo || verifiedSalary) {
+      list.push({
+        id: 'age-salary-heading',
+        label: hasAgeInfo && verifiedSalary ? 'आयु व वेतनमान' : hasAgeInfo ? 'आयु सीमा' : 'वेतनमान'
+      });
+    }
     if (post.selectionProcess) list.push({ id: 'selection-heading', label: 'चयन प्रक्रिया' });
     if (post.examPattern) list.push({ id: 'pattern-heading', label: 'परीक्षा पैटर्न' });
     if (post.syllabus) list.push({ id: 'syllabus-heading', label: 'पाठ्यक्रम' });
     if (post.documentsRequired) list.push({ id: 'documents-heading', label: 'आवश्यक दस्तावेज' });
     if (post.content) list.push({ id: 'details-heading', label: 'विस्तृत जानकारी' });
-    if (post.howToApply) list.push({ id: 'apply-instructions-heading', label: 'आवेदन प्रक्रिया' });
+    if (showHowToApplySection) list.push({ id: 'apply-instructions-heading', label: 'आवेदन प्रक्रिया' });
     if (hasAnyLinks) list.push({ id: 'important-links-heading', label: 'आधिकारिक लिंक' });
     if (post.faqs && post.faqs.length > 0) list.push({ id: 'faq-heading', label: 'FAQs' });
     return list;
-  }, [post, showImportantDatesTable, hasAnyLinks]);
+  }, [post, showImportantDatesTable, hasAnyLinks, hasAgeInfo, verifiedSalary, showHowToApplySection]);
 
-  // Same-category related posts (up to 4) for bottom strip
+  // Truly relevant related posts ranked by same postType, exam board/organization, category, and tags
   const sameCategoryRelated = useMemo(() => {
     const source = allPosts.length > 0 ? allPosts : relatedPosts;
-    const matched = source.filter(
-      p =>
-        p.id !== post.id &&
-        p.slug !== post.slug &&
-        (p.categoryId === post.categoryId ||
-          doesPostMatchCategory(p, matchedCategory || null, categorySlug))
-    );
-    return (matched.length > 0 ? matched : relatedPosts.filter(p => p.id !== post.id)).slice(0, 4);
-  }, [allPosts, relatedPosts, post.id, post.slug, post.categoryId, matchedCategory, categorySlug]);
+    return getRelevantRelatedPosts(post, source, 4);
+  }, [allPosts, relatedPosts, post]);
 
   const isTypingRelevant = useMemo(() => {
     const text = [
@@ -411,7 +464,7 @@ export const JobDetailView: React.FC<Props> = ({
         return {
           cls: deadline.isUrgent ? 'bg-[#b91c1c] text-white' : 'bg-[#b45309] text-white',
           icon: <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-          label: deadline.shortLabel
+          label: 'अंतिम तिथि निकट'
         };
       case 'upcoming':
         return {
@@ -837,18 +890,30 @@ export const JobDetailView: React.FC<Props> = ({
             </section>
           )}
 
-          {/* Section 4: Age Limit & Salary */}
-          {(post.ageLimit || post.ageRelaxation || post.salary) && (
+          {/* Section 4: Age Limit & Salary (show salary ONLY when verified in post data) */}
+          {(hasAgeInfo || verifiedSalary) && (
             <section aria-labelledby="age-salary-heading" className="space-y-2.5">
               <h2 id="age-salary-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
                   <Users className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  <span>आयु सीमा एवं वेतनमान</span>
+                  <span>
+                    {hasAgeInfo && verifiedSalary
+                      ? 'आयु सीमा एवं वेतनमान'
+                      : hasAgeInfo
+                        ? 'आयु सीमा'
+                        : 'वेतनमान'}
+                  </span>
                 </span>
-                <span className="text-[13px] font-medium text-slate-600">Age Limit &amp; Salary</span>
+                <span className="text-[13px] font-medium text-slate-600">
+                  {hasAgeInfo && verifiedSalary
+                    ? 'Age Limit & Salary'
+                    : hasAgeInfo
+                      ? 'Age Limit'
+                      : 'Salary'}
+                </span>
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {(post.ageLimit || post.ageRelaxation) && (
+              <div className={`grid grid-cols-1 ${hasAgeInfo && verifiedSalary ? 'md:grid-cols-2' : ''} gap-3.5`}>
+                {hasAgeInfo && (
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
                     <h3 className="font-bold text-[#0f2b5b] text-base">आयु सीमा</h3>
                     {post.ageLimit && <p className="text-sm sm:text-base text-slate-800 leading-relaxed">{post.ageLimit}</p>}
@@ -859,10 +924,10 @@ export const JobDetailView: React.FC<Props> = ({
                     )}
                   </div>
                 )}
-                {post.salary && (
+                {verifiedSalary && (
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
                     <h3 className="font-bold text-[#0f2b5b] text-base">वेतनमान</h3>
-                    <p className="text-sm sm:text-base text-slate-800 leading-relaxed">{post.salary}</p>
+                    <p className="text-sm sm:text-base text-slate-800 leading-relaxed">{verifiedSalary}</p>
                   </div>
                 )}
               </div>
@@ -962,8 +1027,8 @@ export const JobDetailView: React.FC<Props> = ({
             </section>
           )}
 
-          {/* Section 10: How to Apply */}
-          {post.howToApply && (
+          {/* Section 10: How to Apply (only for jobs/admissions/schemes — hidden on Answer Key & Result pages) */}
+          {showHowToApplySection && (
             <section aria-labelledby="apply-instructions-heading" className="space-y-2">
               <h2 id="apply-instructions-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">

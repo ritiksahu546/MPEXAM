@@ -128,7 +128,7 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
         return {
           cls: deadline.isUrgent ? 'bg-[#b91c1c] text-white' : 'bg-[#b45309] text-white',
           icon: <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />,
-          label: deadline.shortLabel
+          label: 'अंतिम तिथि निकट'
         };
       case 'upcoming':
         return {

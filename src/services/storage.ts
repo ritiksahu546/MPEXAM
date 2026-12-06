@@ -22,6 +22,7 @@ import {
   handleFirestoreError, 
   OperationType 
 } from './firebase';
+import { comparePostsNewestFirst } from '../utils/postOrdering';
 import { 
   collection, 
   getDocs, 
@@ -146,12 +147,8 @@ export async function getPosts(): Promise<Post[]> {
       );
       const snap = await getDocs(publicQuery);
       const firestorePosts = snap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
-      // Sort descending by publishedAt or createdAt
-      firestorePosts.sort((a, b) => {
-        const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
-        const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
-        return dateB - dateA;
-      });
+      // Deterministic sort: newest first with stable slug/id tie-breaker
+      firestorePosts.sort(comparePostsNewestFirst);
       // Cache to local storage & memory
       memoryPostsCache = { data: firestorePosts, timestamp: Date.now() };
       try {
@@ -200,11 +197,7 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
     const fetchAllFromFirestore = async (): Promise<Post[]> => {
       const snap = await getDocs(collection(db!, 'posts'));
       const firestorePosts = snap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
-      firestorePosts.sort((a, b) => {
-        const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
-        const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
-        return dateB - dateA;
-      });
+      firestorePosts.sort(comparePostsNewestFirst);
       memoryAdminPostsCache = { data: firestorePosts, timestamp: Date.now() };
       try {
         localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(firestorePosts));
@@ -871,6 +864,72 @@ function normalizeSiteSettings(raw: SiteSettings): SiteSettings {
     };
   }
   return raw;
+}
+
+export interface CachedInitialSnapshot {
+  posts: Post[];
+  categories: Category[];
+  tags: Tag[];
+  adSlots: AdSlotConfig[];
+  importantLinks: ImportantLink[];
+  settings: SiteSettings;
+  homepageSections: HomepageSectionsConfig;
+}
+
+/**
+ * Synchronously hydrates initial UI state from memory/localStorage cache so returning
+ * visitors and page reloads render immediately without a skeleton flash while live
+ * Firestore data refreshes seamlessly in the background.
+ */
+export function getCachedInitialSnapshot(): CachedInitialSnapshot {
+  const safeParse = <T,>(key: string): T | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return null;
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  };
+
+  let cachedPosts: Post[] = [];
+  if (memoryPostsCache?.data && memoryPostsCache.data.length > 0) {
+    cachedPosts = [...memoryPostsCache.data].sort(comparePostsNewestFirst);
+  } else {
+    const storedPosts = safeParse<Post[]>(STORAGE_KEYS.POSTS);
+    if (Array.isArray(storedPosts) && storedPosts.length > 0) {
+      cachedPosts = storedPosts
+        .filter(p => p && p.status === 'published')
+        .sort(comparePostsNewestFirst);
+    }
+  }
+
+  let cachedCategories: Category[] = [...INITIAL_CATEGORIES];
+  if (memoryCategoriesCache?.data && memoryCategoriesCache.data.length > 0) {
+    cachedCategories = [...memoryCategoriesCache.data].sort((a, b) => (a.order || 0) - (b.order || 0));
+  } else {
+    const storedCats = safeParse<Category[]>(STORAGE_KEYS.CATEGORIES);
+    if (Array.isArray(storedCats) && storedCats.length > 0) {
+      cachedCategories = [...storedCats].sort((a, b) => (a.order || 0) - (b.order || 0));
+    }
+  }
+
+  const storedTags = safeParse<Tag[]>(STORAGE_KEYS.TAGS);
+  const storedAds = safeParse<AdSlotConfig[]>(STORAGE_KEYS.ADS);
+  const storedLinks = safeParse<ImportantLink[]>(STORAGE_KEYS.LINKS);
+  const storedSettings = safeParse<SiteSettings>(STORAGE_KEYS.SETTINGS);
+  const storedHomepage = safeParse<HomepageSectionsConfig>(STORAGE_KEYS.HOMEPAGE);
+
+  return {
+    posts: cachedPosts,
+    categories: cachedCategories,
+    tags: Array.isArray(storedTags) ? storedTags : [],
+    adSlots: Array.isArray(storedAds) ? storedAds : [],
+    importantLinks: Array.isArray(storedLinks) && storedLinks.length > 0 ? storedLinks : INITIAL_IMPORTANT_LINKS,
+    settings: storedSettings ? normalizeSiteSettings(storedSettings) : INITIAL_SITE_SETTINGS,
+    homepageSections: storedHomepage || INITIAL_HOMEPAGE_SECTIONS
+  };
 }
 
 export async function getSettings(): Promise<SiteSettings> {

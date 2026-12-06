@@ -133,6 +133,7 @@ export function normalizeCategorySlug(rawSlug?: string | null): string {
   if (trimmed === 'central-government-jobs') return 'central-jobs';
   if (trimmed === 'scheme' || trimmed === 'govt-schemes') return 'sarkari-yojana';
   if (trimmed === 'mp-govt-jobs') return 'sarkari-naukri';
+  if (trimmed === 'mp-teacher') return 'teacher-jobs';
   return trimmed;
 }
 
@@ -173,32 +174,32 @@ export function doesPostMatchCategory(post: Post, cat?: Category | null, rawTarg
     }
   }
 
-  // Match vertical category hubs with their corresponding postTypes and keywords
+  // Match vertical category hubs with their corresponding postTypes and exact department signals
   const combinedText = `${post.slug || ''} ${post.title || ''} ${post.titleHindi || ''} ${post.organization || ''} ${post.categoryName || ''} ${(post.tags || []).join(' ')}`.toLowerCase();
 
   switch (canonicalTarget) {
     case 'admit-card':
-      return post.postType === 'admit_card' || Boolean(post.admitCardLink) || combinedText.includes('admit card') || combinedText.includes('प्रवेश पत्र');
+      return post.postType === 'admit_card' || postCatIdSlug === 'admit-card' || Boolean(post.admitCardLink);
     case 'results':
-      return post.postType === 'result' || Boolean(post.resultLink) || combinedText.includes('result') || combinedText.includes('परिणाम');
+      return post.postType === 'result' || postCatIdSlug === 'results' || Boolean(post.resultLink);
     case 'answer-key':
-      return post.postType === 'answer_key' || Boolean(post.answerKeyLink) || combinedText.includes('answer key') || combinedText.includes('उत्तर कुंजी');
+      return post.postType === 'answer_key' || postCatIdSlug === 'answer-key' || Boolean(post.answerKeyLink);
     case 'syllabus':
-      return post.postType === 'syllabus';
+      return post.postType === 'syllabus' || postCatIdSlug === 'syllabus';
     case 'previous-papers':
-      return post.postType === 'previous_paper' || combinedText.includes('previous paper') || combinedText.includes('प्रश्न पत्र');
+      return post.postType === 'previous_paper' || postCatIdSlug === 'previous-papers' || combinedText.includes('previous paper') || combinedText.includes('प्रश्न पत्र');
     case 'sarkari-yojana':
-      return post.postType === 'scheme' || combinedText.includes('yojana') || combinedText.includes('योजना');
+      return post.postType === 'scheme' || postCatIdSlug === 'sarkari-yojana' || combinedText.includes('yojana') || combinedText.includes('योजना');
     case 'sarkari-naukri': {
-      // MP State Govt Jobs (exclude central-only SSC/RRB/UPSC jobs so /category/sarkari-naukri does not duplicate /jobs or /category/central-jobs)
-      const isCentralOnly =
+      // MP State Govt Jobs (exclude central-only SSC/RRB/UPSC/Banking/Exam-Calendar posts)
+      const isCentralOrOther =
         postCatIdSlug === 'central-jobs' ||
-        combinedText.includes('ssc') ||
-        combinedText.includes('rrb') ||
+        postCatIdSlug === 'exam-calendar' ||
+        /\b(ssc|rrb|upsc|sbi|ibps|sidbi|rbi)\b/i.test(combinedText) ||
         combinedText.includes('railway') ||
         combinedText.includes('रेलवे') ||
-        combinedText.includes('upsc');
-      return post.postType === 'job' && !isCentralOnly;
+        combinedText.includes('union public service');
+      return post.postType === 'job' && !isCentralOrOther;
     }
     case 'exam-calendar':
       return (
@@ -207,28 +208,47 @@ export function doesPostMatchCategory(post: Post, cat?: Category | null, rawTarg
         combinedText.includes('परीक्षा कैलेंडर') ||
         combinedText.includes('exam-calendar')
       );
-    case 'mp-police':
-      return combinedText.includes('police') || combinedText.includes('पुलिस') || combinedText.includes('subedar') || combinedText.includes('constable');
+    case 'mp-police': {
+      const isCentralPolice =
+        combinedText.includes('delhi police') ||
+        combinedText.includes('capf') ||
+        /\bssc\b/i.test(combinedText);
+      if (isCentralPolice) return false;
+      return (
+        combinedText.includes('mp police') ||
+        combinedText.includes('एमपी पुलिस') ||
+        combinedText.includes('मध्य प्रदेश पुलिस') ||
+        combinedText.includes('police') ||
+        combinedText.includes('पुलिस') ||
+        combinedText.includes('subedar') ||
+        combinedText.includes('constable')
+      );
+    }
     case 'mppsc':
-      return combinedText.includes('mppsc') || combinedText.includes('लोक सेवा आयोग');
+      return combinedText.includes('mppsc') || combinedText.includes('मध्य प्रदेश लोक सेवा आयोग');
     case 'mpesb':
       return combinedText.includes('mpesb') || combinedText.includes('vyapam') || combinedText.includes('व्यापम') || combinedText.includes('कर्मचारी चयन मंडल');
     case 'teacher-jobs':
-      return combinedText.includes('teacher') || combinedText.includes('शिक्षक') || combinedText.includes('tet') || combinedText.includes('वर्ग');
-    case 'patwari':
-      return combinedText.includes('patwari') || combinedText.includes('पटवारी') || combinedText.includes('राजस्व');
-    case 'panchayat':
-      return combinedText.includes('panchayat') || combinedText.includes('पंचायत') || combinedText.includes('ग्रामीण');
-    case 'central-jobs':
       return (
-        combinedText.includes('ssc') ||
-        combinedText.includes('rrb') ||
+        combinedText.includes('teacher') ||
+        combinedText.includes('शिक्षक') ||
+        /\b(tet|mptet|ctet)\b/i.test(combinedText) ||
+        /वर्ग[\s-]*[123१२३]/.test(combinedText)
+      );
+    case 'patwari':
+      return combinedText.includes('patwari') || combinedText.includes('पटवारी') || combinedText.includes('राजस्व निरीक्षक');
+    case 'panchayat':
+      return combinedText.includes('panchayat') || combinedText.includes('पंचायत') || combinedText.includes('ग्रामीण विकास');
+    case 'central-jobs': {
+      if (post.postType !== 'job' || postCatIdSlug === 'exam-calendar') return false;
+      return (
+        /\b(ssc|rrb|upsc|sbi|ibps|sidbi|rbi)\b/i.test(combinedText) ||
         combinedText.includes('रेलवे') ||
-        combinedText.includes('upsc') ||
         combinedText.includes('railway') ||
         combinedText.includes('central') ||
         combinedText.includes('केंद्र')
       );
+    }
     default:
       return false;
   }

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Post, Category, AdSlotConfig } from '../../types';
 import { JobCard } from '../cards/JobCard';
 import { AdSlot } from '../common/AdSlot';
@@ -21,6 +21,8 @@ import {
   QUALIFICATION_BUCKETS,
   doesPostMatchQualification
 } from '../../utils/qualificationClassifier';
+import { scorePostSearchMatch } from '../../utils/searchPosts';
+import { comparePostsNewestFirst, comparePostsOldestFirst } from '../../utils/postOrdering';
 import {
   trackCategoryClick,
   trackSiteSearch,
@@ -75,9 +77,14 @@ export const JobsListView: React.FC<Props> = ({
   onSelectPost
 }) => {
   const location = useLocation();
+  const routerNavigate = useNavigate();
   const urlParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
 
-  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategorySlug || 'all');
+  const normalizedInitialCategory = initialCategorySlug
+    ? normalizeCategorySlug(initialCategorySlug) || 'all'
+    : 'all';
+
+  const [selectedCategory, setSelectedCategory] = useState<string>(normalizedInitialCategory);
   const [selectedType, setSelectedType] = useState<string>(initialPostType || 'all');
   const [selectedScope, setSelectedScope] = useState<'all' | 'mp' | 'central'>(initialScope);
   const [selectedQualification, setSelectedQualification] = useState<string>(
@@ -101,7 +108,9 @@ export const JobsListView: React.FC<Props> = ({
   // Sync state when route props or URL query params change
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    setSelectedCategory(initialCategorySlug || 'all');
+    setSelectedCategory(
+      initialCategorySlug ? normalizeCategorySlug(initialCategorySlug) || 'all' : 'all'
+    );
     setSelectedType(initialPostType || 'all');
     setSelectedTag(initialTag || 'all');
     setSelectedScope(initialScope);
@@ -129,25 +138,13 @@ export const JobsListView: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const activeCategoryObj = useMemo(() => {
-    if (selectedCategory === 'all') return null;
-    const normSelected = normalizeCategorySlug(selectedCategory);
-    return (
-      categories.find(
-        c =>
-          c.id === selectedCategory ||
-          c.slug === selectedCategory ||
-          normalizeCategorySlug(c.slug) === normSelected
-      ) || null
-    );
-  }, [categories, selectedCategory]);
-
-  // Deduplicated canonical categories
+  // Deduplicated canonical categories (sorted deterministically by order)
   const canonicalCategories = useMemo(() => {
     const map = new Map<string, Category>();
-    for (const c of categories) {
+    const sortedInput = [...categories].sort((a, b) => (a.order || 0) - (b.order || 0));
+    for (const c of sortedInput) {
       if (!c || c.active === false) continue;
-      const slug = normalizeCategorySlug(c.slug);
+      const slug = normalizeCategorySlug(c.slug || c.id);
       if (!slug) continue;
       if (!map.has(slug)) {
         map.set(slug, { ...c, slug });
@@ -155,6 +152,30 @@ export const JobsListView: React.FC<Props> = ({
     }
     return Array.from(map.values());
   }, [categories]);
+
+  const activeCategoryObj = useMemo(() => {
+    if (!selectedCategory || selectedCategory === 'all') return null;
+    const normSelected = normalizeCategorySlug(selectedCategory);
+    if (!normSelected) return null;
+    return (
+      canonicalCategories.find(
+        c =>
+          c.slug === normSelected ||
+          normalizeCategorySlug(c.id) === normSelected ||
+          c.id === selectedCategory
+      ) || null
+    );
+  }, [canonicalCategories, selectedCategory]);
+
+  // Map vertical categories to their matching postType so selecting a category never conflicts with a route default type
+  const VERTICAL_CATEGORY_TO_TYPE: Record<string, string> = {
+    'admit-card': 'admit_card',
+    results: 'result',
+    'answer-key': 'answer_key',
+    syllabus: 'syllabus',
+    'previous-papers': 'previous_paper',
+    'sarkari-yojana': 'scheme'
+  };
 
   // Filter posts accurately
   const filteredPosts = useMemo(() => {
@@ -217,20 +238,9 @@ export const JobsListView: React.FC<Props> = ({
         if (!tagMatches) return false;
       }
 
-      // Full-text keyword search
+      // Relevance-aware keyword search (exact/word-boundary matching prevents false hits like "NDA" -> "Calendar")
       if (debouncedSearch.trim() !== '') {
-        const term = debouncedSearch.trim().toLowerCase();
-        const matches =
-          (post.title || '').toLowerCase().includes(term) ||
-          (post.titleHindi || '').toLowerCase().includes(term) ||
-          (post.organization || '').toLowerCase().includes(term) ||
-          (post.categoryName || '').toLowerCase().includes(term) ||
-          (post.category || '').toLowerCase().includes(term) ||
-          (post.qualification || '').toLowerCase().includes(term) ||
-          (post.focusKeyword || '').toLowerCase().includes(term) ||
-          (post.secondaryKeywords || '').toLowerCase().includes(term) ||
-          Boolean(post.tags?.some(t => t.toLowerCase().includes(term)));
-        if (!matches) return false;
+        if (scorePostSearchMatch(post, debouncedSearch) <= 0) return false;
       }
 
       return true;
@@ -258,33 +268,34 @@ export const JobsListView: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [debouncedSearch, filteredPosts.length, selectedType]);
 
-  // Sort posts accurately using IST deadline engine
+  // Sort posts accurately using relevance ranking (when searching) + deterministic IST ordering
   const sortedPosts = useMemo(() => {
     const list = [...filteredPosts];
+    const activeQuery = debouncedSearch.trim();
     if (sortBy === 'latest') {
-      list.sort(
-        (a, b) =>
-          new Date(b.publishedAt || b.createdAt || 0).getTime() -
-          new Date(a.publishedAt || a.createdAt || 0).getTime()
-      );
+      if (activeQuery) {
+        list.sort((a, b) => {
+          const scoreDiff = scorePostSearchMatch(b, activeQuery) - scorePostSearchMatch(a, activeQuery);
+          if (scoreDiff !== 0) return scoreDiff;
+          return comparePostsNewestFirst(a, b);
+        });
+      } else {
+        list.sort(comparePostsNewestFirst);
+      }
     } else if (sortBy === 'oldest') {
-      list.sort(
-        (a, b) =>
-          new Date(a.publishedAt || a.createdAt || 0).getTime() -
-          new Date(b.publishedAt || b.createdAt || 0).getTime()
-      );
+      list.sort(comparePostsOldestFirst);
     } else if (sortBy === 'most_viewed') {
-      list.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
+      list.sort((a, b) => ((b.viewCount || 0) - (a.viewCount || 0)) || comparePostsNewestFirst(a, b));
     } else if (sortBy === 'closing_soon') {
       const score = (post: Post) => {
         const { daysLeft } = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
         if (daysLeft === null) return 99999;
         return daysLeft >= 0 ? daysLeft : 100000 + Math.abs(daysLeft);
       };
-      list.sort((a, b) => score(a) - score(b));
+      list.sort((a, b) => (score(a) - score(b)) || comparePostsNewestFirst(a, b));
     }
     return list;
-  }, [filteredPosts, sortBy]);
+  }, [filteredPosts, sortBy, debouncedSearch]);
 
   const totalPages = Math.ceil(sortedPosts.length / ITEMS_PER_PAGE) || 1;
   const paginatedPosts = sortedPosts.slice(
@@ -295,7 +306,7 @@ export const JobsListView: React.FC<Props> = ({
   // Count user-applied filters (excluding the route's own default filter)
   const dropdownFiltersActiveCount = [
     selectedScope !== initialScope,
-    selectedCategory !== (initialCategorySlug || 'all'),
+    selectedCategory !== normalizedInitialCategory,
     selectedType !== (initialPostType || 'all'),
     selectedQualification !== 'all',
     selectedStatus !== 'all',
@@ -310,12 +321,19 @@ export const JobsListView: React.FC<Props> = ({
     selectedStatus !== 'all',
     selectedDeadline !== 'all',
     selectedTag !== 'all',
-    debouncedSearch.trim() !== ''
+    debouncedSearch.trim() !== '',
+    searchInput.trim() !== ''
   ].filter(Boolean).length;
+
+  const clearUrlQueryParams = () => {
+    if (location.search) {
+      routerNavigate(location.pathname, { replace: true });
+    }
+  };
 
   const resetFilters = () => {
     trackFilterClick('reset', 'default', 'रीसेट', 'jobs_filter');
-    setSelectedCategory(initialCategorySlug || 'all');
+    setSelectedCategory(normalizedInitialCategory);
     setSelectedType(initialPostType || 'all');
     setSelectedScope(initialScope);
     setSelectedQualification('all');
@@ -326,6 +344,7 @@ export const JobsListView: React.FC<Props> = ({
     setDebouncedSearch('');
     setSortBy('latest');
     setCurrentPage(1);
+    clearUrlQueryParams();
   };
 
   const resetAllFilters = () => {
@@ -341,6 +360,7 @@ export const JobsListView: React.FC<Props> = ({
     setDebouncedSearch('');
     setSortBy('latest');
     setCurrentPage(1);
+    clearUrlQueryParams();
   };
 
   const getAd = (key: string) => findAdSlot(adSlots, key);
@@ -387,15 +407,25 @@ export const JobsListView: React.FC<Props> = ({
     ? formatCatLabel(activeCategoryObj.nameHindi, activeCategoryObj.nameEnglish || activeCategoryCanonicalSlug)
     : '';
 
+  const isSearchPage = canonicalPath === 'search';
+  const effectiveHeading = activeCategoryObj
+    ? activeCategoryObj.nameHindi
+    : isSearchPage
+      ? debouncedSearch.trim()
+        ? `खोज परिणाम: "${debouncedSearch.trim()}"`
+        : 'समस्त सरकारी नौकरियां एवं खोज'
+      : pageTitle;
+
   const seoTitle = activeCategoryObj
     ? `${activeCategoryLabel} भर्ती एवं परीक्षा अपडेट`
-    : pageTitle;
+    : effectiveHeading;
 
   const seoDescription = activeCategoryObj
     ? `${activeCategoryObj.description || activeCategoryObj.nameHindi}। ${activeCategoryLabel} की नवीनतम भर्ती विज्ञप्ति, ऑनलाइन आवेदन, पात्रता, एडमिट कार्ड और परिणाम।`
-    : `${pageTitle} - मध्य प्रदेश एवं केंद्र सरकार की भर्ती, प्रवेश पत्र, रिजल्ट व उत्तर कुंजी सूची।`;
+    : `${effectiveHeading} - मध्य प्रदेश एवं केंद्र सरकार की भर्ती, प्रवेश पत्र, रिजल्ट व उत्तर कुंजी सूची।`;
 
   const isCategoriesHub = canonicalPath === 'categories';
+  const resultCountLabel = `${filteredPosts.length} ${filteredPosts.length === 1 ? 'result' : 'results'}`;
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-4 space-y-5">
@@ -418,7 +448,7 @@ export const JobsListView: React.FC<Props> = ({
               ]
             : [
                 { name: 'होम', item: `${DEFAULT_BASE_URL}/` },
-                { name: pageTitle, item: computedCanonical }
+                { name: effectiveHeading, item: computedCanonical }
               ]
         }
       />
@@ -431,7 +461,7 @@ export const JobsListView: React.FC<Props> = ({
                 { label: 'श्रेणियां', href: 'categories' },
                 { label: activeCategoryObj.nameHindi }
               ]
-            : [{ label: pageTitle }]
+            : [{ label: effectiveHeading }]
         }
         onNavigate={onNavigate}
       />
@@ -440,10 +470,10 @@ export const JobsListView: React.FC<Props> = ({
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="text-[26px] sm:text-[32px] font-extrabold text-[#0f2b5b] leading-tight">
-            {activeCategoryObj ? activeCategoryObj.nameHindi : pageTitle}
+            {effectiveHeading}
           </h1>
           <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0f2b5b] text-white text-xs sm:text-[13px] font-bold tabular-nums whitespace-nowrap">
-            {filteredPosts.length} {filteredPosts.length === 1 ? 'result' : 'results'}
+            {resultCountLabel}
           </span>
         </div>
         <p className="text-sm text-slate-600 max-w-[70ch]">
@@ -520,8 +550,15 @@ export const JobsListView: React.FC<Props> = ({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     const trimmed = searchInput.trim();
+                    setDebouncedSearch(trimmed);
+                    setCurrentPage(1);
+                    if (isSearchPage) {
+                      routerNavigate(
+                        trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search',
+                        { replace: true }
+                      );
+                    }
                     if (trimmed) {
-                      setDebouncedSearch(trimmed);
                       trackSearchSubmit(trimmed, 'jobs_filter', filteredPosts.length, selectedType);
                       trackSiteSearch(trimmed, 'jobs_filter', filteredPosts.length, selectedType);
                     }
@@ -537,6 +574,15 @@ export const JobsListView: React.FC<Props> = ({
                   onClick={() => {
                     setSearchInput('');
                     setDebouncedSearch('');
+                    setCurrentPage(1);
+                    if (new URLSearchParams(location.search).has('q')) {
+                      const nextParams = new URLSearchParams(location.search);
+                      nextParams.delete('q');
+                      const qs = nextParams.toString();
+                      routerNavigate(qs ? `${location.pathname}?${qs}` : location.pathname, {
+                        replace: true
+                      });
+                    }
                   }}
                   aria-label="Clear search"
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer"
@@ -614,7 +660,7 @@ export const JobsListView: React.FC<Props> = ({
         {/* Collapsible Horizontal Filter Grid */}
         {isFiltersOpen && (
           <div className="p-4 border-t border-slate-200 bg-slate-50/70 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {/* Scope */}
               <div>
                 <label htmlFor="filter-scope" className="text-xs font-bold text-slate-700 block mb-1">
@@ -645,12 +691,24 @@ export const JobsListView: React.FC<Props> = ({
                 </label>
                 <select
                   id="filter-category"
-                  value={selectedCategory}
+                  value={activeCategoryObj ? activeCategoryObj.slug : 'all'}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const rawVal = e.target.value;
+                    const val = rawVal === 'all' ? 'all' : normalizeCategorySlug(rawVal);
                     const matched = canonicalCategories.find(c => c.slug === val);
                     const label = matched?.nameHindi || e.target.options[e.target.selectedIndex]?.text || val;
                     setSelectedCategory(val);
+                    if (val === 'all') {
+                      setSelectedType(initialPostType || 'all');
+                      setSelectedScope(initialScope);
+                    } else if (VERTICAL_CATEGORY_TO_TYPE[val]) {
+                      setSelectedType(VERTICAL_CATEGORY_TO_TYPE[val]);
+                      setSelectedScope('all');
+                    } else {
+                      // Department / scope / calendar category: clear conflicting route type & scope so all matching posts display
+                      setSelectedType('all');
+                      setSelectedScope('all');
+                    }
                     setCurrentPage(1);
                     trackFilterClick('category', val, label, 'jobs_filter');
                     if (val !== 'all') {
@@ -680,6 +738,9 @@ export const JobsListView: React.FC<Props> = ({
                     const val = e.target.value;
                     const label = e.target.options[e.target.selectedIndex]?.text || val;
                     setSelectedType(val);
+                    if (selectedCategory !== 'all' && VERTICAL_CATEGORY_TO_TYPE[selectedCategory] && VERTICAL_CATEGORY_TO_TYPE[selectedCategory] !== val) {
+                      setSelectedCategory('all');
+                    }
                     setCurrentPage(1);
                     trackFilterClick('post_type', val, label, 'jobs_filter');
                   }}

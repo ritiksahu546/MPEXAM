@@ -74,8 +74,8 @@ export const SavedJobsView: React.FC<Props> = ({
               <h1 className="text-[26px] sm:text-[32px] font-extrabold text-[#0f2b5b] leading-tight">
                 सुरक्षित नौकरियां
               </h1>
-              <span className="text-xs font-bold tabular-nums text-white bg-[#0f2b5b] px-2.5 py-0.5 rounded-full">
-                {savedPosts.length} {savedPosts.length === 1 ? 'result' : 'results'}
+              <span className="text-xs font-bold tabular-nums text-white bg-[#0f2b5b] px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                {`${savedPosts.length} ${savedPosts.length === 1 ? 'result' : 'results'}`}
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-0.5">

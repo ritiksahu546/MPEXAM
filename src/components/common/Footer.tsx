@@ -87,17 +87,17 @@ export const Footer: React.FC<Props> = ({
             </p>
 
             {/* Quick Section Links */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13px] text-slate-200">
-              <a href="/jobs" onClick={(e) => { e.preventDefault(); onNavigate('jobs'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-[13px] text-slate-200">
+              <a href="/jobs" onClick={(e) => { e.preventDefault(); onNavigate('jobs'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1 whitespace-nowrap">
                 लेटेस्ट जॉब्स
               </a>
-              <a href="/admit-cards" onClick={(e) => { e.preventDefault(); onNavigate('admit-cards'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
+              <a href="/admit-cards" onClick={(e) => { e.preventDefault(); onNavigate('admit-cards'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1 whitespace-nowrap">
                 एडमिट कार्ड
               </a>
-              <a href="/results" onClick={(e) => { e.preventDefault(); onNavigate('results'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
+              <a href="/results" onClick={(e) => { e.preventDefault(); onNavigate('results'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1 whitespace-nowrap">
                 रिजल्ट
               </a>
-              <a href="/answer-keys" onClick={(e) => { e.preventDefault(); onNavigate('answer-keys'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1">
+              <a href="/answer-keys" onClick={(e) => { e.preventDefault(); onNavigate('answer-keys'); }} className="hover:text-white underline decoration-slate-600 hover:decoration-white py-1 whitespace-nowrap">
                 उत्तर कुंजी
               </a>
             </div>
@@ -211,7 +211,7 @@ export const Footer: React.FC<Props> = ({
                   rel="noopener noreferrer"
                   className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                 >
-                  <span className="truncate font-medium text-white">OMRWallah — OMR Practice</span>
+                  <span className="leading-snug font-medium text-white">OMRWallah — OMR Practice</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                 </a>
               </li>
@@ -222,7 +222,7 @@ export const Footer: React.FC<Props> = ({
                   rel="noopener noreferrer"
                   className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                 >
-                  <span className="truncate font-medium text-white">TypingWallah — Typing Test</span>
+                  <span className="leading-snug font-medium text-white">TypingWallah — Typing Test</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                 </a>
               </li>
@@ -243,7 +243,7 @@ export const Footer: React.FC<Props> = ({
                     rel="noopener noreferrer"
                     className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
                   >
-                    <span className="truncate">{link.title}</span>
+                    <span className="leading-snug">{link.title}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                   </a>
                 </li>
@@ -313,9 +313,11 @@ export const Footer: React.FC<Props> = ({
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400 pt-1">
             <div>
-              {settings.copyrightText || settings.footerText || (
-                <>© {new Date().getFullYear()} {settings.siteName || 'MP Exam Updates'}. सर्वाधिकार सुरक्षित।</>
-              )}
+              {((settings.copyrightText || settings.footerText || '').trim()
+                ? (settings.copyrightText || settings.footerText || '')
+                    .trim()
+                    .replace(/©\s*(\d{4})\s*([^\s])/g, '© $1 $2')
+                : `© ${new Date().getFullYear()} ${settings.siteName || 'MP Exam Updates'}. सर्वाधिकार सुरक्षित।`)}
             </div>
             <button
               type="button"

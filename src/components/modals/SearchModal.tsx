@@ -8,6 +8,7 @@ import {
   trackFilterClick
 } from '../../utils/analytics';
 import { getDeadlineInfo, getPostTypeMeta } from '../../utils/deadlineStatus';
+import { filterAndRankSearchPosts } from '../../utils/searchPosts';
 
 interface Props {
   isOpen: boolean;
@@ -63,22 +64,8 @@ export const SearchModal: React.FC<Props> = ({
   const filteredPosts = useMemo(() => {
     const trimmed = debouncedQuery.trim();
     if (!trimmed) return [];
-    const q = trimmed.toLowerCase();
-    return posts.filter(post => {
-      if (selectedType !== 'all' && post.postType !== selectedType) return false;
-      const tagsMatch = post.tags?.some(t => t.toLowerCase().includes(q));
-      return (
-        post.title?.toLowerCase().includes(q) ||
-        post.titleHindi?.toLowerCase().includes(q) ||
-        post.organization?.toLowerCase().includes(q) ||
-        post.categoryName?.toLowerCase().includes(q) ||
-        post.category?.toLowerCase().includes(q) ||
-        post.qualification?.toLowerCase().includes(q) ||
-        post.focusKeyword?.toLowerCase().includes(q) ||
-        post.secondaryKeywords?.toLowerCase().includes(q) ||
-        Boolean(tagsMatch)
-      );
-    });
+    const pool = selectedType === 'all' ? posts : posts.filter(p => p.postType === selectedType);
+    return filterAndRankSearchPosts(pool, trimmed);
   }, [debouncedQuery, posts, selectedType]);
 
   // Debounced GA4 search tracking

@@ -29,7 +29,8 @@ import {
   trackJobCardClick,
   trackFilterClick
 } from '../../utils/analytics';
-import { DEFAULT_BASE_URL } from '../../utils/sitemapGenerator';
+import { DEFAULT_BASE_URL, normalizeCategorySlug } from '../../utils/sitemapGenerator';
+import { comparePostsNewestFirst } from '../../utils/postOrdering';
 import {
   Search,
   ChevronRight,
@@ -81,11 +82,7 @@ export const HomeView: React.FC<Props> = ({
     () =>
       posts
         .filter(p => p.status === 'published')
-        .sort(
-          (a, b) =>
-            new Date(b.publishedAt || b.createdAt || 0).getTime() -
-            new Date(a.publishedAt || a.createdAt || 0).getTime()
-        ),
+        .sort(comparePostsNewestFirst),
     [posts]
   );
 
@@ -94,7 +91,10 @@ export const HomeView: React.FC<Props> = ({
     [publishedPosts]
   );
   const latestAdmitCards = useMemo(
-    () => publishedPosts.filter(p => p.postType === 'admit_card'),
+    () =>
+      publishedPosts.filter(
+        p => p.postType === 'admit_card' || normalizeCategorySlug(p.categoryId) === 'admit-card'
+      ),
     [publishedPosts]
   );
   const latestResults = useMemo(
@@ -308,13 +308,25 @@ export const HomeView: React.FC<Props> = ({
     }
   ];
 
+  const visibleQuickCategories = primaryQuickCategories.filter(item => item.count > 0);
+  const quickCategoryGridCols =
+    visibleQuickCategories.length <= 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : visibleQuickCategories.length === 3
+        ? 'grid-cols-1 sm:grid-cols-3'
+        : visibleQuickCategories.length === 4
+          ? 'grid-cols-2 sm:grid-cols-2 lg:grid-cols-4'
+          : visibleQuickCategories.length === 5
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+            : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6';
+
   const popularDepartments = [
     { name: 'MPESB (व्यापम)', sub: 'Employee Selection Board', route: 'category/mpesb', href: '/category/mpesb' },
     { name: 'MPPSC इंदौर', sub: 'State Civil Services', route: 'category/mppsc', href: '/category/mppsc' },
     { name: 'MP Police', sub: 'Constable & SI', route: 'category/mp-police', href: '/category/mp-police' },
     { name: 'MP High Court', sub: 'Jabalpur Recruitment', route: 'search?q=High+Court', href: '/search?q=High+Court' },
     { name: 'NHM MP', sub: 'Health & CHO', route: 'search?q=NHM', href: '/search?q=NHM' },
-    { name: 'शिक्षक भर्ती (TET)', sub: 'Varg 1, 2 & 3', route: 'category/mp-teacher', href: '/category/mp-teacher' },
+    { name: 'शिक्षक भर्ती (TET)', sub: 'Varg 1, 2 & 3', route: 'category/teacher-jobs', href: '/category/teacher-jobs' },
     { name: 'Railway (RRB)', sub: 'Central Railways', route: 'search?q=Railway', href: '/search?q=Railway' },
     { name: 'SSC', sub: 'CGL, CHSL, GD, MTS', route: 'search?q=SSC', href: '/search?q=SSC' },
     { name: 'Banking', sub: 'IBPS, SBI, Cooperative', route: 'search?q=Bank', href: '/search?q=Bank' }
@@ -409,9 +421,9 @@ export const HomeView: React.FC<Props> = ({
       </section>
 
       {/* =========================================================================
-          2. SIX PRIMARY QUICK CATEGORIES (Above the Fold, Proper Pill Count Badges)
+          2. POPULATED QUICK CATEGORIES (Above the Fold; hides zero-post tiles)
           ========================================================================= */}
-      {homepageSections?.quickCategoryGrid !== false && (
+      {homepageSections?.quickCategoryGrid !== false && visibleQuickCategories.length > 0 && (
         <section aria-label="Quick Categories" className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="flex items-baseline justify-between gap-2 mb-3">
             <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
@@ -431,8 +443,8 @@ export const HomeView: React.FC<Props> = ({
             </a>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-            {primaryQuickCategories.map((item) => {
+          <div className={`grid ${quickCategoryGridCols} gap-2.5 sm:gap-3`}>
+            {visibleQuickCategories.map((item) => {
               const Icon = item.icon;
               return (
                 <a
@@ -450,23 +462,17 @@ export const HomeView: React.FC<Props> = ({
                       <Icon className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[14px] font-bold text-[#0f2b5b] leading-tight truncate">
+                      <div className="text-[14px] font-bold text-[#0f2b5b] leading-snug">
                         {item.label}
                       </div>
-                      <div className="text-[12px] text-slate-600 truncate">{item.en}</div>
+                      <div className="text-[12px] text-slate-600 leading-snug">{item.en}</div>
                     </div>
                   </div>
 
                   <div>
-                    {item.count > 0 ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums whitespace-nowrap">
-                        {formatCountPill(item.count, item.singular, item.plural)}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center text-[12px] font-semibold text-slate-600">
-                        अपडेट देखें →
-                      </span>
-                    )}
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums whitespace-nowrap">
+                      {formatCountPill(item.count, item.singular, item.plural)}
+                    </span>
                   </div>
                 </a>
               );
@@ -808,7 +814,7 @@ export const HomeView: React.FC<Props> = ({
           </a>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 sm:gap-3">
           {popularDepartments.map((dept) => (
             <a
               key={dept.name}
@@ -822,10 +828,10 @@ export const HomeView: React.FC<Props> = ({
             >
               <Building2 className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-[14px] font-bold text-[#0f2b5b] group-hover:underline truncate">
+                <div className="text-[14px] font-bold text-[#0f2b5b] group-hover:underline leading-snug">
                   {dept.name}
                 </div>
-                <div className="text-[12px] text-slate-600 truncate mt-0.5">{dept.sub}</div>
+                <div className="text-[12px] text-slate-600 leading-snug mt-0.5">{dept.sub}</div>
               </div>
             </a>
           ))}
@@ -1101,8 +1107,8 @@ export const HomeView: React.FC<Props> = ({
                 </div>
                 <div className="text-[12px] text-slate-600 mt-0.5">{q.labelEnglish}</div>
                 {q.count > 0 && (
-                  <span className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums">
-                    {q.count} सक्रिय
+                  <span className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full bg-[#0f2b5b] text-white text-[11px] font-bold tabular-nums whitespace-nowrap">
+                    {`${q.count} सक्रिय`}
                   </span>
                 )}
               </a>

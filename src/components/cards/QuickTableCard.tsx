@@ -91,8 +91,8 @@ export const QuickTableCard: React.FC<Props> = ({
                 <div className="text-[14px] font-semibold text-slate-900 group-hover:text-[#0f2b5b] transition-colors line-clamp-2 leading-snug">
                   {post.titleHindi || post.title}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[13px] text-slate-600">
-                  {post.organization && <span className="truncate max-w-[180px]">{post.organization}</span>}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[13px] text-slate-600">
+                  {post.organization && <span className="truncate max-w-[260px]">{post.organization}</span>}
                   {displayDate && (
                     <span
                       className={`inline-flex items-center gap-1 tabular-nums font-bold ${
