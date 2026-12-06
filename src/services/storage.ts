@@ -848,22 +848,44 @@ export const saveHomepageSections = updateHomepageSections;
 // 7. SITE SETTINGS API
 // ==========================================
 
+const LEGACY_WHATSAPP_CHANNEL_RE = /^https?:\/\/(www\.)?whatsapp\.com\/channel\/mpexamupdate\/?$/i;
+
 function normalizeSiteSettings(raw: SiteSettings): SiteSettings {
-  const annLink = (raw.announcement?.link || raw.tickerLink || '').trim().toLowerCase();
-  const annText = (raw.announcement?.text || raw.tickerText || '').trim();
+  let normalized: SiteSettings = raw;
+
+  const annLink = (normalized.announcement?.link || normalized.tickerLink || '').trim().toLowerCase();
+  const annText = (normalized.announcement?.text || normalized.tickerText || '').trim();
   const isLegacyBrokenAnnouncement =
     annLink.includes('nhm-mp-staff-nurse-recruitment-2026') ||
     annText.includes('NHM MP स्टाफ नर्स');
 
   if (isLegacyBrokenAnnouncement) {
-    return {
-      ...raw,
+    normalized = {
+      ...normalized,
       tickerText: INITIAL_SITE_SETTINGS.announcement.text,
       tickerLink: INITIAL_SITE_SETTINGS.announcement.link,
       announcement: INITIAL_SITE_SETTINGS.announcement
     };
   }
-  return raw;
+
+  const rawWhatsappLink = (normalized.whatsappLink || '').trim();
+  const rawSocialWhatsapp = (normalized.socialLinks?.whatsapp || '').trim();
+  const hasLegacyWhatsappLink = LEGACY_WHATSAPP_CHANNEL_RE.test(rawWhatsappLink);
+  const hasLegacySocialWhatsapp = LEGACY_WHATSAPP_CHANNEL_RE.test(rawSocialWhatsapp);
+
+  if (hasLegacyWhatsappLink || hasLegacySocialWhatsapp) {
+    const updatedChannelUrl = INITIAL_SITE_SETTINGS.whatsappLink;
+    normalized = {
+      ...normalized,
+      whatsappLink: hasLegacyWhatsappLink ? updatedChannelUrl : normalized.whatsappLink,
+      socialLinks: {
+        ...(normalized.socialLinks || {}),
+        whatsapp: hasLegacySocialWhatsapp ? updatedChannelUrl : normalized.socialLinks?.whatsapp
+      }
+    };
+  }
+
+  return normalized;
 }
 
 export interface CachedInitialSnapshot {

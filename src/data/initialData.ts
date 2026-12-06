@@ -765,12 +765,12 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   description: 'मध्य प्रदेश की समस्त सरकारी भर्तियां जैसे MPPSC, MPESB (व्यापम), एमपी पुलिस, पटवारी, शिक्षक भर्ती, एडमिट कार्ड, रिजल्ट और आंसर की की सबसे तेज और सटीक जानकारी।',
   contactEmail: 'contact@mpexamupdates.in',
   telegramLink: 'https://t.me/mpexamupdate_official',
-  whatsappLink: 'https://whatsapp.com/channel/mpexamupdate',
+  whatsappLink: 'https://whatsapp.com/channel/0029Vb99hA4LNSZz2y8ODd3I',
   youtubeLink: 'https://youtube.com/@mpexamupdate',
   facebookLink: '',
   socialLinks: {
     telegram: 'https://t.me/mpexamupdate_official',
-    whatsapp: 'https://whatsapp.com/channel/mpexamupdate',
+    whatsapp: 'https://whatsapp.com/channel/0029Vb99hA4LNSZz2y8ODd3I',
     youtube: 'https://youtube.com/@mpexamupdate',
     facebook: ''
   },
