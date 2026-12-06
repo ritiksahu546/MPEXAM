@@ -691,7 +691,17 @@ export const JobsListView: React.FC<Props> = ({
                 </label>
                 <select
                   id="filter-category"
-                  value={activeCategoryObj ? activeCategoryObj.slug : 'all'}
+                  value={
+                    activeCategoryObj
+                      ? activeCategoryObj.slug
+                      : selectedCategory === 'all' && selectedType === 'admit_card'
+                        ? 'admit-card'
+                        : selectedCategory === 'all' && selectedType === 'result'
+                          ? 'results'
+                          : selectedCategory === 'all' && selectedType === 'answer_key'
+                            ? 'answer-key'
+                            : 'all'
+                  }
                   onChange={(e) => {
                     const rawVal = e.target.value;
                     const val = rawVal === 'all' ? 'all' : normalizeCategorySlug(rawVal);
@@ -713,6 +723,26 @@ export const JobsListView: React.FC<Props> = ({
                     trackFilterClick('category', val, label, 'jobs_filter');
                     if (val !== 'all') {
                       trackCategoryClick(val, matched?.nameHindi || val, 'sidebar_filter');
+                    }
+
+                    // Update browser URL to reflect selected category so it stays shareable/bookmarkable
+                    const targetBasePath =
+                      val === 'all'
+                        ? canonicalPath === 'categories' || canonicalPath === 'search'
+                          ? `/${canonicalPath}`
+                          : '/jobs'
+                        : val === 'admit-card'
+                          ? '/admit-cards'
+                          : val === 'results'
+                            ? '/results'
+                            : val === 'answer-key'
+                              ? '/answer-keys'
+                              : `/category/${val}`;
+
+                    const targetUrl = `${targetBasePath}${location.search || ''}`;
+                    const currentUrl = `${location.pathname}${location.search || ''}`;
+                    if (targetUrl !== currentUrl) {
+                      routerNavigate(targetUrl);
                     }
                   }}
                   className="w-full text-sm px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-300 bg-white focus:border-[#0f2b5b]"
