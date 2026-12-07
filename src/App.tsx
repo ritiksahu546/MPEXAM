@@ -378,7 +378,7 @@ export default function App() {
       meta.content = gscCode!.trim();
     }
 
-    // Note: Google Analytics 4 (G-P5KNLHEMJS) is installed natively in index.html <head>
+    // Note: Google Analytics 4 (G-FE9JTF1RKL) is installed natively in index.html <head>
     // with Consent Mode v2 and SPA page_view tracking to prevent duplicate gtag.js script loading.
 
     // 4. Google AdSense auto-ads script - only if real 16-digit publisher ID configured

@@ -30,6 +30,7 @@ function loadTargetFirebaseConfig(mode: string) {
     storageBucket: pick('VITE_FIREBASE_STORAGE_BUCKET', appletConfig.storageBucket),
     messagingSenderId: pick('VITE_FIREBASE_MESSAGING_SENDER_ID', appletConfig.messagingSenderId),
     appId: pick('VITE_FIREBASE_APP_ID', appletConfig.appId),
+    measurementId: appletConfig.measurementId || 'G-FE9JTF1RKL',
     firestoreDatabaseId:
       !appletConfig.firestoreDatabaseId ||
       appletConfig.firestoreDatabaseId === 'ai-studio-mpexamupdate-c809543d-0e47-4e0b-9dcb-d61e111aad1b'

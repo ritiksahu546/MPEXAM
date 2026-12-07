@@ -458,7 +458,7 @@ export async function togglePublishPost(postId: string, publish: boolean): Promi
   return await savePost(post);
 }
 
-// Scalable session-throttled local view counter (GA4 G-P5KNLHEMJS tracks real page views;
+// Scalable session-throttled local view counter (GA4 G-FE9JTF1RKL tracks real page views;
 // Firestore posts remain strictly admin-writable with zero public writes)
 export async function incrementPostViews(postId: string): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -882,6 +882,13 @@ function normalizeSiteSettings(raw: SiteSettings): SiteSettings {
         ...(normalized.socialLinks || {}),
         whatsapp: hasLegacySocialWhatsapp ? updatedChannelUrl : normalized.socialLinks?.whatsapp
       }
+    };
+  }
+
+  if ((normalized.googleAnalyticsId || '').trim().toUpperCase() === 'G-P5KNLHEMJS') {
+    normalized = {
+      ...normalized,
+      googleAnalyticsId: INITIAL_SITE_SETTINGS.googleAnalyticsId
     };
   }
 

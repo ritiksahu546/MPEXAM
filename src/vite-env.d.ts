@@ -7,5 +7,6 @@ declare const __MPEXAM_FIREBASE_CONFIG__: {
   storageBucket: string;
   messagingSenderId: string;
   appId: string;
+  measurementId?: string;
   firestoreDatabaseId?: string;
 } | undefined;

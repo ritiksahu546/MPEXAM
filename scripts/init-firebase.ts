@@ -7,7 +7,7 @@
  * - tags (default portal tags)
  * - ads (disabled default ad slots)
  * - links (official MP government portal directory links)
- * - siteSettings/general & settings/general (preserving GA4 ID G-P5KNLHEMJS)
+ * - siteSettings/general & settings/general (preserving GA4 ID G-FE9JTF1RKL)
  * - homepageSections/config
  *
  * IMPORTANT:
@@ -164,10 +164,10 @@ async function run() {
     record(await upsertDoc(db, 'links', link.id, link));
   }
 
-  // 6. Default Website Settings (explicitly preserving GA4 G-P5KNLHEMJS)
+  // 6. Default Website Settings (explicitly preserving GA4 G-FE9JTF1RKL)
   const defaultSettings = {
     ...INITIAL_SITE_SETTINGS,
-    googleAnalyticsId: 'G-P5KNLHEMJS',
+    googleAnalyticsId: 'G-FE9JTF1RKL',
     announcement: {
       text: 'MP Exam Update में आपका स्वागत है — मध्य प्रदेश व केंद्र सरकार की नवीनतम भर्तियों के आधिकारिक अपडेट।',
       link: '/jobs',

@@ -191,9 +191,9 @@ async function importIntoNewProject(bundle: MigrationBundle): Promise<void> {
       const docId = String(__docId || payload.id || '').trim();
       if (!docId) continue;
 
-      // Preserve website Google Analytics ID G-P5KNLHEMJS during settings migration
+      // Preserve website Google Analytics ID G-FE9JTF1RKL during settings migration
       if ((colName === 'siteSettings' || colName === 'settings') && docId === 'general') {
-        payload.googleAnalyticsId = 'G-P5KNLHEMJS';
+        payload.googleAnalyticsId = 'G-FE9JTF1RKL';
       }
 
       const targetRef = doc(db, colName, docId);

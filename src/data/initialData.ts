@@ -774,7 +774,7 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
     youtube: 'https://youtube.com/@mpexamupdate',
     facebook: ''
   },
-  googleAnalyticsId: 'G-P5KNLHEMJS',
+  googleAnalyticsId: 'G-FE9JTF1RKL',
   adSensePublisherId: '',
   searchConsoleCode: '',
   announcement: {

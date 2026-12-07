@@ -1,6 +1,6 @@
 import { Post } from '../types';
 
-export const GA_MEASUREMENT_ID = 'G-P5KNLHEMJS';
+export const GA_MEASUREMENT_ID = 'G-FE9JTF1RKL';
 export const GA_STREAM_ID = '15745372600';
 export const COOKIE_CONSENT_STORAGE_KEY = 'mp_cookie_consent_v1';
 export const COOKIE_CONSENT_EVENT = 'mp_cookie_consent_changed';

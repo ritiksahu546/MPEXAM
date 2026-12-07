@@ -9,6 +9,7 @@ export interface FirebaseConfigType {
   storageBucket: string;
   messagingSenderId: string;
   appId: string;
+  measurementId?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -34,6 +35,7 @@ function resolveFirebaseConfig(): FirebaseConfigType {
       storageBucket: __MPEXAM_FIREBASE_CONFIG__.storageBucket || '',
       messagingSenderId: __MPEXAM_FIREBASE_CONFIG__.messagingSenderId || '',
       appId: __MPEXAM_FIREBASE_CONFIG__.appId || '',
+      measurementId: __MPEXAM_FIREBASE_CONFIG__.measurementId || appletConfig.measurementId || 'G-FE9JTF1RKL',
       firestoreDatabaseId: normalizeDatabaseId(__MPEXAM_FIREBASE_CONFIG__.firestoreDatabaseId),
     };
   }
@@ -58,14 +60,15 @@ function resolveFirebaseConfig(): FirebaseConfigType {
     storageBucket: pick('VITE_FIREBASE_STORAGE_BUCKET', 'FIREBASE_STORAGE_BUCKET', appletConfig.storageBucket),
     messagingSenderId: pick('VITE_FIREBASE_MESSAGING_SENDER_ID', 'FIREBASE_MESSAGING_SENDER_ID', appletConfig.messagingSenderId),
     appId: pick('VITE_FIREBASE_APP_ID', 'FIREBASE_APP_ID', appletConfig.appId),
+    measurementId: appletConfig.measurementId || 'G-FE9JTF1RKL',
     firestoreDatabaseId: normalizeDatabaseId(appletConfig.firestoreDatabaseId),
   };
 }
 
 /**
  * Single authoritative Firebase configuration for project `mpexam2-c4af5`.
- * Firebase Analytics `measurementId` is intentionally omitted so Google Analytics 4
- * continues using the website's single official tag (`G-P5KNLHEMJS`) without duplicate tracking.
+ * Google Analytics 4 uses the website's single official tag (`G-FE9JTF1RKL`) natively in index.html
+ * without calling getAnalytics() to prevent duplicate tracking hits.
  */
 export const firebaseConfig: FirebaseConfigType = resolveFirebaseConfig();
 
