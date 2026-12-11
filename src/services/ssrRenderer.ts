@@ -470,6 +470,12 @@ function renderPostPage(
   const catSlug = matchedCat ? matchedCat.slug : normalizeCategorySlug(post.category || post.categoryId || 'sarkari-naukri');
   const catName = matchedCat?.nameHindi || post.categoryName || 'सरकारी नौकरी';
   const catHref = getCategoryHref(catSlug);
+  const isExamCalendarCategory =
+    catSlug === 'exam-calendar' ||
+    normalizeCategorySlug(post.categoryId) === 'exam-calendar' ||
+    normalizeCategorySlug(post.category) === 'exam-calendar' ||
+    (post.categoryName || '').trim() === 'परीक्षा कैलेंडर' ||
+    (post.categoryName || '').trim().toLowerCase() === 'exam calendar';
   const postOgImage = normalizeImageUrl(post.featuredImage, BASE_URL);
 
   const validFaqs = Array.isArray(post.faqs)
@@ -672,7 +678,7 @@ function renderPostPage(
           <h2 class="text-base font-bold text-slate-900 mb-2">महत्वपूर्ण आधिकारिक लिंक (Official Links)</h2>
           <ul class="space-y-2 text-sm">
             ${applyUrl ? `<li><a href="${escapeAttr(applyUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">${deadline.isClosed ? 'आधिकारिक आवेदन पोर्टल (आवेदन अवधि समाप्त / Closed)' : 'ऑनलाइन आवेदन करें (Apply Online)'}</a></li>` : ''}
-            ${notifUrl ? `<li><a href="${escapeAttr(notifUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">${isPyq ? 'आधिकारिक प्रश्न पत्र / पोर्टल लिंक (Official Question Paper / Portal)' : 'आधिकारिक अधिसूचना पीडीएफ (Official Notification PDF)'}</a></li>` : ''}
+            ${notifUrl ? `<li><a href="${escapeAttr(notifUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">${isPyq ? 'आधिकारिक प्रश्न पत्र / पोर्टल लिंक (Official Question Paper / Portal)' : isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'आधिकारिक अधिसूचना पीडीएफ (Official Notification PDF)'}</a></li>` : ''}
             ${admitUrl ? `<li><a href="${escapeAttr(admitUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">प्रवेश पत्र डाउनलोड करें (Download Admit Card)</a></li>` : ''}
             ${resultUrl ? `<li><a href="${escapeAttr(resultUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">परीक्षा परिणाम देखें (Check Result)</a></li>` : ''}
             ${answerKeyUrl ? `<li><a href="${escapeAttr(answerKeyUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-semibold hover:underline">उत्तर कुंजी डाउनलोड करें (Download Answer Key)</a></li>` : ''}

@@ -1,5 +1,5 @@
 import { Post } from '../types';
-import { getDeadlineInfo, isCentralGovtPost, parsePortalDateToIso } from './deadlineStatus';
+import { getDeadlineInfo, isCentralGovtPost, isDistinctExternalUrl, parsePortalDateToIso } from './deadlineStatus';
 import { normalizeCategorySlug, normalizePostSlug } from './sitemapGenerator';
 
 const VALID_EMPLOYMENT_TYPES = new Set([
@@ -38,12 +38,13 @@ export function isExamDateOnlyPost(post: Partial<Post>): boolean {
 
 /**
  * Returns true ONLY for active (non-expired), genuine job recruitment posts
- * eligible for schema.org JobPosting structured data.
+ * with a valid Apply Online URL, eligible for schema.org JobPosting structured data.
  */
 export function isEligibleJobPosting(post: Partial<Post>): boolean {
   if (post.postType !== 'job') return false;
   if (isExamDateOnlyPost(post)) return false;
   if (getDeadlineInfo(post.applicationLastDate).isClosed) return false;
+  if (!isDistinctExternalUrl(post.applyLink, post.slug)) return false;
   return Boolean((post.title || post.titleHindi || '').trim());
 }
 

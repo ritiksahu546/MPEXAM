@@ -121,6 +121,12 @@ export const JobDetailView: React.FC<Props> = ({
   const isResult = post.postType === 'result';
   const isAnswerKey = post.postType === 'answer_key';
   const isJobOrAdmission = post.postType === 'job' || post.postType === 'admission';
+  const isExamCalendarCategory =
+    categorySlug === 'exam-calendar' ||
+    normalizeCategorySlug(post.categoryId) === 'exam-calendar' ||
+    normalizeCategorySlug(post.category) === 'exam-calendar' ||
+    (post.categoryName || '').trim() === 'परीक्षा कैलेंडर' ||
+    (post.categoryName || '').trim().toLowerCase() === 'exam calendar';
 
   // Show salary ONLY when genuinely verified in post data (never show empty or placeholder labels)
   const verifiedSalary = useMemo(() => {
@@ -224,7 +230,9 @@ export const JobDetailView: React.FC<Props> = ({
 
     if (validNotificationUrl) {
       return {
-        label: 'आधिकारिक नोटिफिकेशन डाउनलोड (PDF)',
+        label: isExamCalendarCategory
+          ? 'MPESB परीक्षा कैलेंडर'
+          : 'आधिकारिक नोटिफिकेशन डाउनलोड (PDF)',
         href: validNotificationUrl,
         kind: 'pdf'
       };
@@ -244,6 +252,7 @@ export const JobDetailView: React.FC<Props> = ({
     isResult,
     isAnswerKey,
     isJobOrAdmission,
+    isExamCalendarCategory,
     isExpired,
     validAdmitCardLink,
     validResultLink,
@@ -683,12 +692,17 @@ export const JobDetailView: React.FC<Props> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() =>
-                    trackNotificationPdfClick(post, secondaryPdfUrl, 'job_detail_top_cta', 'आधिकारिक नोटिफिकेशन (PDF)')
+                    trackNotificationPdfClick(
+                      post,
+                      secondaryPdfUrl,
+                      'job_detail_top_cta',
+                      isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'आधिकारिक नोटिफिकेशन (PDF)'
+                    )
                   }
                   className="flex-1 min-w-[190px] min-h-[48px] px-4 py-3 bg-[#0f2b5b] hover:bg-[#163a75] text-white font-semibold rounded-lg text-sm inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>आधिकारिक नोटिफिकेशन (PDF)</span>
+                  <span>{isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'आधिकारिक नोटिफिकेशन (PDF)'}</span>
                 </a>
               )}
             </div>
@@ -1167,19 +1181,24 @@ export const JobDetailView: React.FC<Props> = ({
                 {validNotificationUrl && (
                   <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <span className="font-semibold text-sm sm:text-base text-slate-900">
-                      आधिकारिक नोटिफिकेशन (PDF)
+                      {isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'आधिकारिक नोटिफिकेशन (PDF)'}
                     </span>
                     <a
                       href={validNotificationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() =>
-                        trackNotificationPdfClick(post, validNotificationUrl, 'job_detail_links_table', 'डाउनलोड PDF')
+                        trackNotificationPdfClick(
+                          post,
+                          validNotificationUrl,
+                          'job_detail_links_table',
+                          isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'डाउनलोड PDF'
+                        )
                       }
                       className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#0f2b5b] hover:bg-[#163a75] text-white font-semibold px-4 py-2 rounded-lg text-sm transition-colors whitespace-nowrap"
                     >
                       <Download className="w-4 h-4" aria-hidden="true" />
-                      <span>डाउनलोड PDF</span>
+                      <span>{isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'डाउनलोड PDF'}</span>
                     </a>
                   </div>
                 )}
@@ -1403,12 +1422,17 @@ export const JobDetailView: React.FC<Props> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() =>
-                    trackNotificationPdfClick(post, secondaryPdfUrl, 'job_detail_sidebar_cta', 'नोटिफिकेशन डाउनलोड (PDF)')
+                    trackNotificationPdfClick(
+                      post,
+                      secondaryPdfUrl,
+                      'job_detail_sidebar_cta',
+                      isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'नोटिफिकेशन डाउनलोड (PDF)'
+                    )
                   }
                   className="w-full min-h-[44px] bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 px-3 py-2.5 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>नोटिफिकेशन डाउनलोड (PDF)</span>
+                  <span>{isExamCalendarCategory ? 'MPESB परीक्षा कैलेंडर' : 'नोटिफिकेशन डाउनलोड (PDF)'}</span>
                 </a>
               )}
               {!primaryAction && !secondaryPdfUrl && (
