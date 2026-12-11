@@ -2,31 +2,37 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://www.mpexamupdates.in/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-11</lastmod>
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/jobs</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-11</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/admit-cards</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/results</loc>
+    <lastmod>2026-12-11</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/answer-keys</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/categories</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -44,39 +50,519 @@
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/mppsc</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/mpesb</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/mp-police</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/category/teacher-jobs</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/sarkari-naukri</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/central-jobs</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/category/previous-papers</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/category/exam-calendar</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rrb-ntpc-graduate-city-intimation-slip-2026</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ibps-rrb-officer-scale-1-prelims-result-2026</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-apfc-admit-card-2026</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-assistant-legislative-counsel-recruitment-2026</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mppsc-assistant-professor-sanskrit-objection-notice-2025</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mppsc-assistant-director-final-answer-key-2025</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mppsc-scientific-officer-final-answer-key-2026</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-apfc-recruitment-test-2026-exam-date</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-je-2026-telecommunication-tentative-answer-key</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ctet-december-2026-admit-card</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/nhm-mp-staff-nurse-recruitment-2026</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rrb-paramedical-answer-key-2026-cen-05-2026</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/manit-bhopal-non-teaching-recruitment-2026</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-ies-iss-final-result-2026</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ibps-so-mains-result-2026-crp-spl-xvi</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ugc-net-december-2026-admit-card</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/punjab-sind-bank-specialist-officer-recruitment-2026</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/india-exim-bank-management-trainee-manager-recruitment-2026</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/army-agniveer-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/bihar-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rajasthan-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/haryana-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/kpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/tnpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/wbpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/gpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/dsssb-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/lic-aao-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rbi-assistant-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-cpo-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/delhi-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ctet-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rrb-alp-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rrb-group-d-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/sbi-clerk-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ibps-clerk-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-mts-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-3-sub-engineer-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-vanrakshak-jail-prahari-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-5-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-4-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/bpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/up-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/uppsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mptet-varg-3-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mptet-varg-2-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-police-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ugc-net-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-chsl-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rrb-ntpc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/sbi-po-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ibps-po-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-gd-constable-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/ssc-cgl-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-nda-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-cds-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/cgpsc-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/rpsc-ras-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-cse-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mppsc-state-service-previous-year-paper</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-police-department-various-posts-recruitment-2027</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-police-constable-driver-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-police-constable-gd-recruitment-2027</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-1-group-2-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-supervisor-paryavekshak-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-excise-constable-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-3-sub-group-1-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-iti-training-officer-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-vanrakshak-jail-prahari-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-music-fine-arts-colleges-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-5-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mp-male-nursing-officer-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mptet-varg-3-primary-teacher-exam-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-4-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mpesb-group-6-sub-group-1-recruitment-2027</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/mptet-varg-2-exam-2027-mpesb-calendar</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.mpexamupdates.in/job/upsc-cse-interview-admit-card-2026</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://www.mpexamupdates.in/job/upsc-specialist-recruitment-2026</loc>

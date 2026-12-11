@@ -43,9 +43,12 @@ export interface Post {
   documentsRequired: string;
   howToApply: string;
 
-  // Links
+  // Links & Verification
   applyLink: string;
   officialWebsite: string;
+  officialSourceUrl?: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
   admitCardLink?: string;
   resultLink?: string;
   answerKeyLink?: string;
@@ -53,6 +56,7 @@ export interface Post {
   // SEO
   seoTitle?: string;
   seoDescription?: string;
+  metaDescription?: string;
   focusKeyword?: string;
   secondaryKeywords?: string;
   canonicalUrl?: string;
@@ -79,6 +83,7 @@ export interface Category {
   order: number;
   icon: string;
   count?: number;
+  active?: boolean;
 }
 
 export interface Tag {
@@ -88,11 +93,16 @@ export interface Tag {
   postCount?: number;
 }
 
+export type StaffRole = 'owner' | 'admin' | 'editor';
+
 export interface AdminRecord {
   uid: string;
   email: string;
-  role: 'admin' | 'editor';
+  role: StaffRole;
+  active: boolean;
+  displayName?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type AdSlotType = 
@@ -210,6 +220,6 @@ export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
-  role: 'admin' | 'editor' | 'user';
+  role: 'owner' | 'admin' | 'editor' | 'user';
   isAdmin: boolean;
 }

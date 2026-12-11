@@ -1,0 +1,36 @@
+# MP Exam Update (mpexamupdates.in)
+
+> Independent Hindi-first portal for Madhya Pradesh and Central Government exam notifications, recruitment updates, admit cards, results, answer keys, exam calendars, and previous year question papers.
+
+## Canonical Website
+- Homepage: https://www.mpexamupdates.in/
+- Live XML Sitemap: https://www.mpexamupdates.in/sitemap.xml
+- Robots Policy: https://www.mpexamupdates.in/robots.txt
+
+## Editorial & Verification Policy
+- MP Exam Update is an independent informational portal and is not affiliated with MPPSC, MPESB (Vyapam), SSC, UPSC, RRB, or any government body.
+- Every recruitment notification, admit card, answer key, result, and exam calendar entry links directly to the relevant official government portal or official notification PDF when published.
+- Expired recruitment listings are retained with a clear "Closed" status for historical reference and exam preparation, without active job-posting markup.
+
+## Primary Sections
+- Latest Sarkari Jobs: https://www.mpexamupdates.in/jobs
+- Admit Cards: https://www.mpexamupdates.in/admit-cards
+- Exam Results: https://www.mpexamupdates.in/results
+- Answer Keys: https://www.mpexamupdates.in/answer-keys
+- MPPSC Updates: https://www.mpexamupdates.in/category/mppsc
+- MPESB (Vyapam) Updates: https://www.mpexamupdates.in/category/mpesb
+- MP Police Recruitment: https://www.mpexamupdates.in/category/mp-police
+- Central Government Jobs: https://www.mpexamupdates.in/category/central-jobs
+- Exam Calendar: https://www.mpexamupdates.in/category/exam-calendar
+- Previous Year Papers: https://www.mpexamupdates.in/category/previous-papers
+
+## Companion Exam Preparation Resources
+- OMR Sheet Practice: https://omrwallah.in/
+- Hindi & English Govt Exam Typing Practice: https://typingwallah.co.in/
+
+## Policy & Contact Pages
+- About Us: https://www.mpexamupdates.in/about
+- Contact: https://www.mpexamupdates.in/contact
+- Editorial Disclaimer: https://www.mpexamupdates.in/disclaimer
+- Privacy Policy: https://www.mpexamupdates.in/privacy-policy
+- Terms & Conditions: https://www.mpexamupdates.in/terms

@@ -5,55 +5,76 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isPrimaryAdmin() {
-      return isSignedIn() && request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2';
+    function hasStaffDoc() {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
 
-    function isActiveAdminRecord(adminData) {
-      return adminData.role == 'admin' &&
-        (!('active' in adminData) || adminData.active == true) &&
-        (!('uid' in adminData) || adminData.uid == request.auth.uid);
+    function staffData() {
+      return firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isActiveRole(allowedRoles) {
+      return hasStaffDoc() &&
+        staffData().active is bool &&
+        staffData().active == true &&
+        staffData().uid == request.auth.uid &&
+        staffData().role in allowedRoles;
+    }
+
+    // Revocable primary owner bootstrap: if admins/{uid} exists with active == false, access is revoked
+    function isPrimaryOwner() {
+      return isSignedIn() &&
+        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
+        (
+          !hasStaffDoc() ||
+          (staffData().active is bool && staffData().active == true && staffData().role in ['owner', 'admin'])
+        );
     }
 
     function isAdmin() {
-      return isSignedIn() && (
-        isPrimaryAdmin() ||
-        (
-          firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) &&
-          isActiveAdminRecord(firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data)
-        )
-      );
+      return isPrimaryOwner() || isActiveRole(['owner', 'admin']);
     }
 
-    // Post cover images (max 5MB, image MIME types only)
+    function isContentEditor() {
+      return isActiveRole(['editor']);
+    }
+
+    function isStaff() {
+      return isAdmin() || isContentEditor();
+    }
+
+    // Strict raster image allowlist (blocks image/svg+xml stored XSS)
+    function isSafeImageUpload() {
+      return request.resource != null &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    }
+
+    function isSafePdfUpload() {
+      return request.resource != null &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+
+    // Post cover images (Editors & Admins may upload safe raster images; ONLY Owner/Admin may delete)
     match /posts/{fileName} {
       allow read: if true;
-      allow write: if isAdmin()
-        && request.resource != null
-        && request.resource.size <= 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow create, update: if isStaff() && isSafeImageUpload();
       allow delete: if isAdmin();
     }
 
-    // Official notification PDFs (max 15MB, PDF only)
+    // Official notification PDFs (Editors & Admins may upload PDFs <= 15MB; ONLY Owner/Admin may delete)
     match /notifications/{fileName} {
       allow read: if true;
-      allow write: if isAdmin()
-        && request.resource != null
-        && request.resource.size <= 15 * 1024 * 1024
-        && request.resource.contentType == 'application/pdf';
+      allow create, update: if isStaff() && isSafePdfUpload();
       allow delete: if isAdmin();
     }
 
-    // Admin media library (images <= 5MB or PDFs <= 15MB)
+    // Media library (safe raster images <= 5MB or PDFs <= 15MB; ONLY Owner/Admin may delete)
     match /media_library/{fileName} {
       allow read: if true;
-      allow write: if isAdmin()
-        && request.resource != null
-        && (
-          (request.resource.contentType.matches('image/.*') && request.resource.size <= 5 * 1024 * 1024) ||
-          (request.resource.contentType == 'application/pdf' && request.resource.size <= 15 * 1024 * 1024)
-        );
+      allow create, update: if isStaff() && (isSafeImageUpload() || isSafePdfUpload());
       allow delete: if isAdmin();
     }
 

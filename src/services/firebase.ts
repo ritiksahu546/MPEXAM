@@ -10,7 +10,8 @@ import {
   uploadPdfToStorage,
   uploadMediaFileToStorage,
   deleteMediaFromStorage,
-  verifyAdminAuthorization 
+  verifyAdminAuthorization,
+  getStaffAuthorization
 } from '../lib/firebase';
 import { 
   signInWithEmailAndPassword, 
@@ -212,6 +213,7 @@ export {
   uploadMediaFileToStorage,
   deleteMediaFromStorage,
   verifyAdminAuthorization,
+  getStaffAuthorization,
   onAuthStateChanged,
   signInWithEmailAndPassword
 };

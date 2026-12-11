@@ -31,12 +31,12 @@ export const AdSlot: React.FC<Props> = ({
   const sanitizedHtml = useMemo(() => sanitizeAdCode(rawCode), [rawCode]);
   const minHeight = slot.minHeight || (slot.format === '300x250' ? 250 : 90);
 
-  // If real, safe ad code exists, render it cleanly with CLS prevention
+  // If real, safe ad code exists, render it cleanly with CLS prevention and safe spacing from CTAs
   if (sanitizedHtml) {
     return (
       <aside 
         aria-label="प्रायोजित विज्ञापन"
-        className={`w-full overflow-hidden my-3 flex flex-col justify-center items-center ${className}`}
+        className={`w-full overflow-hidden my-6 flex flex-col justify-center items-center ${className}`}
         style={{ minHeight: `${minHeight}px` }}
       >
         <div className="text-[10px] text-slate-600 uppercase tracking-wider mb-1 font-semibold">
@@ -55,7 +55,7 @@ export const AdSlot: React.FC<Props> = ({
     return (
       <aside 
         aria-label={`Advertisement placeholder: ${slot.label || slot.slotKey}`}
-        className={`w-full my-3 px-3 py-3 border border-dashed border-slate-300 rounded-lg bg-slate-50 text-center flex flex-col items-center justify-center transition-all ${className}`}
+        className={`w-full my-6 px-3 py-3 border border-dashed border-slate-300 rounded-lg bg-slate-50 text-center flex flex-col items-center justify-center transition-all ${className}`}
         style={{ minHeight: `${minHeight}px` }}
       >
         <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-slate-600 uppercase mb-1">

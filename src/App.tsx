@@ -34,9 +34,10 @@ import {
   seedInitialDataToFirestore,
   replaceOldPostsWithLatestInFirestore,
   INITIAL_HOMEPAGE_SECTIONS,
-  getCachedInitialSnapshot
+  getCachedInitialSnapshot,
+  clearPrivateAdminCache
 } from './services/storage';
-import { onAuthStateChanged, auth, logOut, testFirebaseConnection, verifyAdminAuthorization } from './services/firebase';
+import { onAuthStateChanged, auth, logOut, testFirebaseConnection, getStaffAuthorization } from './services/firebase';
 
 import { Header } from './components/common/Header';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
@@ -113,6 +114,7 @@ export default function App() {
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(initialSnapshot.posts.length === 0);
+  const [hasFetchedLiveData, setHasFetchedLiveData] = useState<boolean>(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const hasRenderedDataRef = React.useRef<boolean>(initialSnapshot.posts.length > 0);
 
@@ -140,6 +142,7 @@ export default function App() {
       setPosts(fetchedPosts);
       setCategories(fetchedCats);
       hasRenderedDataRef.current = true;
+      setHasFetchedLiveData(true);
       setIsLoading(false);
 
       const [tagsRes, adsRes, linksRes, settingsRes, sectionsRes] = await secondaryPromise;
@@ -153,6 +156,7 @@ export default function App() {
       if (!hasRenderedDataRef.current) {
         setDataError('डेटा लोड करने में समस्या आई। कृपया पृष्ठ को रीफ्रेश करें।');
       }
+      setHasFetchedLiveData(true);
       setIsLoading(false);
     }
   }, []);
@@ -165,45 +169,48 @@ export default function App() {
     if (auth) {
       const unsubscribe = onAuthStateChanged(auth, async (user) => {
         if (user) {
-          let isAuthorized = false;
+          let staffAuth;
           try {
             // Ensure fresh Auth ID token is ready before Firestore checks
             await user.getIdToken().catch(() => {});
-            isAuthorized = await verifyAdminAuthorization(user);
+            staffAuth = await getStaffAuthorization(user);
           } catch (authErr) {
-            console.warn('Admin authorization verification notice:', authErr);
+            console.warn('Staff authorization verification notice:', authErr);
+            clearPrivateAdminCache();
             await logOut();
             setCurrentUser(null);
             return;
           }
 
-          if (isAuthorized) {
-            const adminUser: UserProfile = {
+          if (staffAuth.authorized) {
+            const staffUser: UserProfile = {
               uid: user.uid,
               email: user.email || '',
-              displayName: user.displayName || 'Authorized Admin',
-              role: 'admin',
-              isAdmin: true
+              displayName: staffAuth.displayName || user.displayName || 'Authorized Staff',
+              role: staffAuth.role,
+              isAdmin: staffAuth.role === 'owner' || staffAuth.role === 'admin'
             };
-            setCurrentUser(adminUser);
+            setCurrentUser(staffUser);
 
-            // Fetch admin posts independently so a Firestore rule sync notice never signs out an authorized admin
+            // Fetch all posts (including drafts) in-memory only for authorized staff
             try {
               const adminPosts = await getAllPostsForAdmin();
               setPosts(adminPosts);
             } catch (postErr) {
-              console.warn('Admin posts load notice (falling back to published posts):', postErr);
+              console.warn('Staff posts load notice (falling back to published posts):', postErr);
               const fallbackPosts = await getPosts().catch(() => []);
               setPosts(fallbackPosts);
             }
           } else {
             console.warn(`User ${user.email} is not authorized in admins collection. Signing out.`);
+            clearPrivateAdminCache();
             await logOut();
             setCurrentUser(null);
             const publicPosts = await getPosts().catch(() => []);
             setPosts(publicPosts);
           }
         } else {
+          clearPrivateAdminCache();
           setCurrentUser(null);
         }
       });
@@ -247,9 +254,7 @@ export default function App() {
       'mp-job': '/mp-jobs',
       'central-job': '/central-jobs',
       'saved-job': '/saved-jobs',
-      'syllabus': '/category/syllabus',
-      'job/ssc-je-recruitment-2026-apply-online': '/jobs',
-      'job/ssc-chsl-recruitment-2026-apply-online': '/jobs'
+      'syllabus': '/category/syllabus'
     };
 
     if (singularToPluralMap[lowerPath]) {
@@ -466,9 +471,7 @@ export default function App() {
         'mp-job',
         'central-job',
         'saved-job',
-        'syllabus',
-        'job/ssc-je-recruitment-2026-apply-online',
-        'job/ssc-chsl-recruitment-2026-apply-online'
+        'syllabus'
       ].includes(rawPath.toLowerCase())
     ) {
       return;
@@ -523,9 +526,9 @@ export default function App() {
     return posts.filter(p => p.status === 'published');
   }, [posts]);
 
-  // Admin Actions
+  // Staff Actions (enforces role validation before writing to Firestore)
   const handleSavePost = async (post: Post) => {
-    const saved = await savePost(post);
+    const saved = await savePost(post, { actorRole: currentUser?.role });
     setPosts(prev => {
       const idx = prev.findIndex(p => p.id === saved.id);
       if (idx >= 0) {
@@ -646,6 +649,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    clearPrivateAdminCache();
     setCurrentUser(null);
     await logOut();
     try {
@@ -781,6 +785,10 @@ export default function App() {
       const slug = currentRoute.replace(/^(job|post)\//, '');
       const post = posts.find(p => p.slug === slug || p.id === slug);
       if (!post) {
+        // Prevent flashing NotFoundView (and injecting noindex) if only stale local cache is loaded while live Firestore fetch is still in flight
+        if (!hasFetchedLiveData) {
+          return <LoadingSkeleton />;
+        }
         return (
           <NotFoundView
             posts={publishedPosts}

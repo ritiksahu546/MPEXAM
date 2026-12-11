@@ -3,11 +3,16 @@ import { Image as ImageIcon, FileText, Upload, Copy, Check, Trash2, AlertCircle,
 import { uploadMediaFileToStorage, deleteMediaFromStorage, isFirebaseConfigured } from '../../services/firebase';
 import { getMediaLibrary, saveMediaLibrary, MediaLibraryItem } from '../../services/storage';
 
-export const MediaManager: React.FC = () => {
+interface Props {
+  canManageLibrary?: boolean;
+}
+
+export const MediaManager: React.FC<Props> = ({ canManageLibrary = true }) => {
   const [mediaList, setMediaList] = useState<MediaLibraryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -69,11 +74,10 @@ export const MediaManager: React.FC = () => {
   };
 
   const handleDelete = async (item: MediaLibraryItem) => {
-    if (!confirm(`क्या आप निश्चित रूप से "${item.name}" को लाइब्रेरी और स्टोरेज से स्थायी रूप से हटाना चाहते हैं?`)) {
-      return;
-    }
+    if (!canManageLibrary) return;
 
     setDeletingId(item.id);
+    setConfirmDeleteId(null);
     setErrorMsg('');
 
     try {
@@ -87,10 +91,10 @@ export const MediaManager: React.FC = () => {
         }
       }
 
-      // 2. Remove metadata from Firestore & local state
+      // 2. Remove metadata from Firestore FIRST, then update local UI state
       const updated = mediaList.filter(m => m.id !== item.id);
-      setMediaList(updated);
       await saveMediaLibrary(updated);
+      setMediaList(updated);
     } catch (err: any) {
       console.error('Media delete failed:', err);
       setErrorMsg(err.message || 'मीडिया हटाने में विफल।');
@@ -135,17 +139,23 @@ export const MediaManager: React.FC = () => {
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
 
-          <label className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer">
-            {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-            <span>{isUploading ? 'अपलोड हो रहा है...' : 'नई फाइल अपलोड करें'}</span>
-            <input
-              type="file"
-              accept="image/*,.pdf,application/pdf"
-              onChange={handleFileUpload}
-              disabled={isUploading || isLoading}
-              className="hidden"
-            />
-          </label>
+          {canManageLibrary ? (
+            <label className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer">
+              {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              <span>{isUploading ? 'अपलोड हो रहा है...' : 'नई फाइल अपलोड करें'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,.pdf,application/pdf"
+                onChange={handleFileUpload}
+                disabled={isUploading || isLoading}
+                className="hidden"
+              />
+            </label>
+          ) : (
+            <span className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+              Editor: URL कॉपी करें (पोस्ट इमेज/PDF पोस्ट एडिटर में अपलोड करें)
+            </span>
+          )}
         </div>
       </div>
 
@@ -216,19 +226,41 @@ export const MediaManager: React.FC = () => {
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(item)}
-                    disabled={deletingId === item.id}
-                    className="p-1 text-slate-400 hover:text-red-600 rounded-lg transition-colors disabled:opacity-50"
-                    title="स्थायी रूप से हटाएं"
-                  >
-                    {deletingId === item.id ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-red-600" />
+                  {canManageLibrary && (
+                    confirmDeleteId === item.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          disabled={deletingId === item.id}
+                          className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-md text-[10px] font-bold cursor-pointer"
+                        >
+                          हटाएं
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 bg-slate-100 text-slate-600 rounded-md text-[10px] font-semibold cursor-pointer"
+                        >
+                          रद्द
+                        </button>
+                      </div>
                     ) : (
-                      <Trash2 className="w-4 h-4" />
-                    )}
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(item.id)}
+                        disabled={deletingId === item.id}
+                        className="p-1 text-slate-400 hover:text-red-600 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                        title="स्थायी रूप से हटाएं"
+                      >
+                        {deletingId === item.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-red-600" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
             </div>

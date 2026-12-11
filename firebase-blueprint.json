@@ -10,7 +10,7 @@
         "titleHindi": { "type": "string", "maxLength": 500 },
         "slug": { "type": "string", "maxLength": 250 },
         "excerpt": { "type": "string", "maxLength": 3000 },
-        "content": { "type": "string", "maxLength": 250000 },
+        "content": { "type": "string", "maxLength": 500000 },
         "category": { "type": "string", "maxLength": 150 },
         "categoryId": { "type": "string", "maxLength": 128 },
         "categoryName": { "type": "string", "maxLength": 150 },
@@ -40,12 +40,16 @@
         "documentsRequired": { "type": "string", "maxLength": 5000 },
         "howToApply": { "type": "string", "maxLength": 10000 },
         "officialWebsite": { "type": "string", "maxLength": 2048 },
+        "officialSourceUrl": { "type": "string", "maxLength": 2048 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "verifiedBy": { "type": "string", "maxLength": 150 },
         "applyLink": { "type": "string", "maxLength": 2048 },
         "admitCardLink": { "type": "string", "maxLength": 2048 },
         "resultLink": { "type": "string", "maxLength": 2048 },
         "answerKeyLink": { "type": "string", "maxLength": 2048 },
         "seoTitle": { "type": "string", "maxLength": 400 },
         "seoDescription": { "type": "string", "maxLength": 1000 },
+        "metaDescription": { "type": "string", "maxLength": 1000 },
         "focusKeyword": { "type": "string", "maxLength": 300 },
         "secondaryKeywords": { "type": "string", "maxLength": 1500 },
         "canonicalUrl": { "type": "string", "maxLength": 1000 },
@@ -150,18 +154,18 @@
     },
     "Admin": {
       "title": "Admin",
-      "description": "Authorized administrator profile and role",
+      "description": "Authorized staff profile and least-privilege role (owner, admin, editor)",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "format": "email", "maxLength": 150 },
-        "role": { "type": "string", "enum": ["admin", "editor"] },
+        "role": { "type": "string", "enum": ["owner", "admin", "editor"] },
         "active": { "type": "boolean" },
         "displayName": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "role"]
+      "required": ["uid", "email", "role", "active"]
     },
     "HomepageSectionsConfig": {
       "title": "HomepageSectionsConfig",
@@ -192,7 +196,7 @@
     },
     "/admins/{adminId}": {
       "schema": "Admin",
-      "description": "Authorized administrator accounts"
+      "description": "Authorized staff RBAC accounts (owner, admin, editor)"
     },
     "/ads/{adId}": {
       "schema": "AdSlot",

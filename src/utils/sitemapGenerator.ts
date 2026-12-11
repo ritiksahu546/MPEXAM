@@ -458,17 +458,13 @@ export function generateRobotsTxt(baseUrl: string = DEFAULT_BASE_URL): string {
   return `User-agent: *
 Allow: /
 
-# Private admin, auth & user-specific routes
+# Private admin, auth, search & user-specific routes (enforced consistently for all crawlers)
 Disallow: /admin
+Disallow: /admin/
 Disallow: /reset-password
+Disallow: /reset-password/
 Disallow: /search
 Disallow: /saved-jobs
-
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
 
 Sitemap: ${normalizedBaseUrl}/sitemap.xml
 `.trim();

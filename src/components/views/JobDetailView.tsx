@@ -166,6 +166,9 @@ export const JobDetailView: React.FC<Props> = ({
   const validOfficialWebsite = isDistinctExternalUrl(post.officialWebsite, post.slug)
     ? post.officialWebsite
     : undefined;
+  const validOfficialSourceUrl = isDistinctExternalUrl(post.officialSourceUrl, post.slug)
+    ? post.officialSourceUrl
+    : validOfficialWebsite;
   const validFeaturedImage =
     isValidExternalUrl(post.featuredImage) && !imageError ? post.featuredImage : undefined;
 
@@ -1322,6 +1325,38 @@ export const JobDetailView: React.FC<Props> = ({
                 ))}
               </div>
             </div>
+          )}
+
+          {/* Official Source Attribution (E-E-A-T & AEO/GEO transparency) */}
+          {(validOfficialSourceUrl || post.organization) && (
+            <section
+              aria-label="Official Source Attribution"
+              className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs sm:text-[13px] text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="font-bold text-[#0f2b5b]">
+                  आधिकारिक स्रोत (Official Source): {post.organization || 'संबंधित भर्ती बोर्ड / आयोग'}
+                </div>
+                <div className="text-slate-600">
+                  {post.verifiedAt
+                    ? `सत्यापन तिथि: ${post.verifiedAt.slice(0, 10)}`
+                    : formattedUpdatedDate
+                      ? `अंतिम अद्यतन: ${formattedUpdatedDate}`
+                      : 'कृपया आवेदन से पूर्व आधिकारिक अधिसूचना अवश्य जांचें।'}
+                </div>
+              </div>
+              {validOfficialSourceUrl && (
+                <a
+                  href={validOfficialSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-bold text-[#0f2b5b] hover:underline shrink-0"
+                >
+                  <span>आधिकारिक पोर्टल देखें</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              )}
+            </section>
           )}
 
           {/* Official Disclaimer */}

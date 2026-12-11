@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import {
   auth,
-  verifyAdminAuthorization,
+  getStaffAuthorization,
   isFirebaseConfigured,
   missingFirebaseEnvVars,
   logOut,
@@ -52,15 +52,15 @@ export const AdminLoginView: React.FC<Props> = ({ settings: _settings, onSuccess
       if (auth && auth.currentUser) {
         await auth.currentUser.reload().catch(() => {});
         const user = auth.currentUser;
-        const isAuthorized = await verifyAdminAuthorization(user);
-        if (isAuthorized) {
+        const staffAuth = await getStaffAuthorization(user);
+        if (staffAuth.authorized) {
           setIsSuccess(true);
           onSuccess({
             uid: user.uid,
             email: user.email || '',
-            displayName: user.displayName || 'Authorized Admin',
-            role: 'admin',
-            isAdmin: true
+            displayName: staffAuth.displayName || user.displayName || 'Authorized Staff',
+            role: staffAuth.role,
+            isAdmin: staffAuth.role === 'owner' || staffAuth.role === 'admin'
           });
           return true;
         }
@@ -108,12 +108,13 @@ export const AdminLoginView: React.FC<Props> = ({ settings: _settings, onSuccess
 
     try {
       const user = await loginWithEmail(trimmedEmail, password, rememberMe);
-      const isAuthorized = await verifyAdminAuthorization(user);
+      await user.getIdToken(true).catch(() => {});
+      const staffAuth = await getStaffAuthorization(user);
 
-      if (!isAuthorized) {
+      if (!staffAuth.authorized) {
         await logOut();
         setHasUnauthorizedAttempt(true);
-        setErrorMessage('यह खाता अधिकृत Admin सूची में नहीं है।');
+        setErrorMessage('यह खाता अधिकृत Admin/Editor सूची में सक्रिय नहीं है।');
         setIsEmailLoading(false);
         return;
       }
@@ -122,9 +123,9 @@ export const AdminLoginView: React.FC<Props> = ({ settings: _settings, onSuccess
       onSuccess({
         uid: user.uid,
         email: user.email || '',
-        displayName: user.displayName || 'Authorized Admin',
-        role: 'admin',
-        isAdmin: true
+        displayName: staffAuth.displayName || user.displayName || 'Authorized Staff',
+        role: staffAuth.role,
+        isAdmin: staffAuth.role === 'owner' || staffAuth.role === 'admin'
       });
     } catch (err: any) {
       console.warn('Admin email login error:', err?.code || err?.message);

@@ -17,16 +17,18 @@ import {
   Search,
   Check
 } from 'lucide-react';
-import { Post, Category, Tag } from '../../types';
+import { Post, Category, Tag, StaffRole } from '../../types';
 import { RichTextEditor } from './RichTextEditor';
 import { uploadImageToStorage, uploadPdfToStorage } from '../../services/firebase';
-import { getCategories } from '../../services/storage';
+import { getCategories, validatePostForFirestore } from '../../services/storage';
 import { JobDetailView } from '../views/JobDetailView';
 
 interface Props {
   post: Post | null;
   categories: Category[];
   availableTags?: Tag[];
+  existingPosts?: Post[];
+  actorRole?: StaffRole | 'user';
   onClose: () => void;
   onSave: (post: Post) => Promise<void>;
   onNavigate?: (route: string) => void;
@@ -36,11 +38,15 @@ export const PostFormModal: React.FC<Props> = ({
   post,
   categories,
   availableTags = [],
+  existingPosts = [],
+  actorRole = 'owner' as StaffRole | 'user',
   onClose,
   onSave,
   onNavigate
 }) => {
   const isEditing = Boolean(post?.id && !post.id.startsWith('temp_'));
+  const isEditorRole = actorRole === 'editor';
+  const wasAlreadyPublished = isEditing && post?.status === 'published';
 
   const [formData, setFormData] = useState<Post>(() => {
     if (post) return { ...post };
@@ -99,10 +105,20 @@ export const PostFormModal: React.FC<Props> = ({
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [submitError, setSubmitError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const initialSnapshotRef = React.useRef<string>(JSON.stringify(formData));
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors(prev => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   // Manage loaded categories and loading state
   const [activeCategories, setActiveCategories] = useState<Category[]>(categories || []);
@@ -180,8 +196,9 @@ export const PostFormModal: React.FC<Props> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setUploadError('कृपया केवल इमेज फाइल (JPG, PNG, WebP) अपलोड करें।');
+    const allowedRaster = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedRaster.includes(file.type)) {
+      setUploadError('केवल JPG, PNG, WebP या GIF इमेज अपलोड करें (SVG सुरक्षा कारणों से अवरुद्ध है)।');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -194,6 +211,7 @@ export const PostFormModal: React.FC<Props> = ({
     try {
       const url = await uploadImageToStorage(file, 'posts');
       setFormData(prev => ({ ...prev, featuredImage: url }));
+      clearFieldError('featuredImage');
     } catch (err: any) {
       console.error('Image upload failed:', err);
       setUploadError(err.message || 'इमेज अपलोड विफल रहा।');
@@ -206,12 +224,12 @@ export const PostFormModal: React.FC<Props> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setUploadError('कृपया केवल वैध PDF फाइल अपलोड करें।');
       return;
     }
-    if (file.size > 25 * 1024 * 1024) {
-      setUploadError('PDF का आकार 25MB से कम होना चाहिए।');
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError('PDF का आकार 15MB से कम होना चाहिए।');
       return;
     }
 
@@ -224,6 +242,8 @@ export const PostFormModal: React.FC<Props> = ({
         notificationPdf: url,
         notificationLink: prev.notificationLink || url 
       }));
+      clearFieldError('notificationPdf');
+      clearFieldError('notificationLink');
     } catch (err: any) {
       console.error('PDF upload failed:', err);
       setUploadError(err.message || 'PDF अपलोड विफल रहा।');
@@ -259,23 +279,53 @@ export const PostFormModal: React.FC<Props> = ({
     onClose();
   };
 
-  const handleSubmit = async (targetStatus?: 'draft' | 'published') => {
+  const handleSubmit = async (targetStatus?: 'draft' | 'published' | 'archived') => {
     if (isSubmitting) return;
     setSubmitError('');
+    setFieldErrors({});
 
-    if (!formData.title.trim()) {
-      setSubmitError('कृपया पोस्ट का मुख्य शीर्षक (Title) दर्ज करें।');
-      setActiveSubTab('basic');
+    const nextStatus = targetStatus || formData.status;
+    const candidatePost: Post = {
+      ...formData,
+      status: nextStatus,
+      updatedAt: new Date().toISOString()
+    };
+
+    const validation = validatePostForFirestore(candidatePost, existingPosts, {
+      actorRole,
+      previousPost: post
+    });
+
+    if (!validation.valid) {
+      setFieldErrors(validation.fieldErrors);
+      setSubmitError(validation.summary);
+
+      const errorKeys = Object.keys(validation.fieldErrors);
+      const basicKeys = ['title', 'slug', 'categoryId', 'postType', 'status'];
+      const linksKeys = [
+        'featuredImage',
+        'notificationPdf',
+        'notificationLink',
+        'applyLink',
+        'officialWebsite',
+        'officialSourceUrl',
+        'admitCardLink',
+        'resultLink',
+        'answerKeyLink'
+      ];
+      if (errorKeys.some(k => basicKeys.includes(k))) {
+        setActiveSubTab('basic');
+      } else if (errorKeys.some(k => linksKeys.includes(k))) {
+        setActiveSubTab('links_media');
+      } else if (errorKeys.includes('canonicalUrl')) {
+        setActiveSubTab('seo');
+      }
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const toSave: Post = {
-        ...formData,
-        status: targetStatus || formData.status,
-        updatedAt: new Date().toISOString()
-      };
+      const toSave: Post = { ...candidatePost };
       if (toSave.status === 'published') {
         toSave.publishedAt = toSave.publishedAt || new Date().toISOString();
       } else if (!toSave.publishedAt) {
@@ -287,7 +337,7 @@ export const PostFormModal: React.FC<Props> = ({
       const rawMsg = err?.message || String(err);
       if (rawMsg.toLowerCase().includes('permission') || err?.code === 'permission-denied') {
         setSubmitError(
-          'Firestore अनुमति त्रुटि (Missing or insufficient permissions): कृपया सुनिश्चित करें कि Firebase Console (प्रोजेक्ट: mpexam2-c4af5) में नवीनतम firestore.rules प्रकाशित (Publish) किए गए हैं और आप अधिकृत एडमिन खाते से लॉग इन हैं। आपका फॉर्म डेटा सुरक्षित है।'
+          'Firestore अनुमति त्रुटि (Missing or insufficient permissions): कृपया सुनिश्चित करें कि आपकी भूमिका (Role) को इस क्रिया की अनुमति है और नवीनतम firestore.rules प्रकाशित हैं। आपका फॉर्म डेटा सुरक्षित है।'
         );
       } else {
         setSubmitError('सेव करने में त्रुटि: ' + rawMsg);
@@ -475,10 +525,19 @@ export const PostFormModal: React.FC<Props> = ({
                   type="text"
                   required
                   value={formData.title}
-                  onChange={e => handleTitleChange(e.target.value)}
+                  onChange={e => {
+                    clearFieldError('title');
+                    clearFieldError('slug');
+                    handleTitleChange(e.target.value);
+                  }}
                   placeholder="MP Police Constable Recruitment 2026 Apply Online"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                  className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                    fieldErrors.title ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.title && (
+                  <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.title}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -503,10 +562,18 @@ export const PostFormModal: React.FC<Props> = ({
                     type="text"
                     required
                     value={formData.slug}
-                    onChange={e => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
+                    onChange={e => {
+                      clearFieldError('slug');
+                      setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '-') });
+                    }}
                     placeholder="mp-police-constable-recruitment-2026"
-                    className="w-full px-3 py-2 font-mono text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className={`w-full px-3 py-2 font-mono text-xs border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.slug ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.slug && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.slug}</p>
+                  )}
                 </div>
               </div>
 
@@ -594,7 +661,7 @@ export const PostFormModal: React.FC<Props> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex flex-wrap items-center gap-6 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
                   <input
                     type="checkbox"
@@ -605,16 +672,36 @@ export const PostFormModal: React.FC<Props> = ({
                   <span>होमपेज पर खास (Featured Post) बनाएं</span>
                 </label>
 
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-700">प्रकाशन स्थिति:</span>
-                  <select
-                    value={formData.status}
-                    onChange={e => setFormData({ ...formData, status: e.target.value as any })}
-                    className="px-2.5 py-1 border border-slate-300 rounded-lg text-xs font-semibold bg-white"
-                  >
-                    <option value="published">प्रकाशित (Published - सबको दिखेगा)</option>
-                    <option value="draft">ड्राफ्ट (Draft - केवल एडमिन को)</option>
-                  </select>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-700">प्रकाशन स्थिति:</span>
+                    <select
+                      value={formData.status}
+                      onChange={e => {
+                        clearFieldError('status');
+                        setFormData({ ...formData, status: e.target.value as Post['status'] });
+                      }}
+                      className={`px-2.5 py-1 border rounded-lg text-xs font-semibold bg-white ${
+                        fieldErrors.status ? 'border-red-500' : 'border-slate-300'
+                      }`}
+                    >
+                      <option value="published">प्रकाशित (Published - सबको दिखेगा)</option>
+                      {!(isEditorRole && wasAlreadyPublished) && (
+                        <option value="draft">ड्राफ्ट (Draft - केवल एडमिन को)</option>
+                      )}
+                      {!isEditorRole && (
+                        <option value="archived">आर्काइव (Archived - केवल एडमिन को)</option>
+                      )}
+                    </select>
+                  </div>
+                  {fieldErrors.status && (
+                    <p className="text-xs text-red-600 font-semibold">{fieldErrors.status}</p>
+                  )}
+                  {isEditorRole && wasAlreadyPublished && (
+                    <p className="text-[11px] text-slate-500">
+                      Content Editor रोल प्रकाशित पोस्ट को अनपब्लिश या आर्काइव नहीं कर सकता।
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -854,7 +941,7 @@ export const PostFormModal: React.FC<Props> = ({
                     </label>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       onChange={handleImageUpload}
                       disabled={isUploadingImage}
                       className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
@@ -871,10 +958,18 @@ export const PostFormModal: React.FC<Props> = ({
                       <input
                         type="url"
                         value={formData.featuredImage || ''}
-                        onChange={e => setFormData({ ...formData, featuredImage: e.target.value })}
+                        onChange={e => {
+                          clearFieldError('featuredImage');
+                          setFormData({ ...formData, featuredImage: e.target.value });
+                        }}
                         placeholder="https://images.unsplash.com/..."
-                        className="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs"
+                        className={`w-full px-3 py-1.5 border rounded-xl text-xs ${
+                          fieldErrors.featuredImage ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                        }`}
                       />
+                      {fieldErrors.featuredImage && (
+                        <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.featuredImage}</p>
+                      )}
                     </div>
                   </div>
 
@@ -948,7 +1043,7 @@ export const PostFormModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Action Links */}
+              {/* Action Links & Source Verification */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
@@ -957,10 +1052,18 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.applyLink}
-                    onChange={e => setFormData({ ...formData, applyLink: e.target.value })}
+                    onChange={e => {
+                      clearFieldError('applyLink');
+                      setFormData({ ...formData, applyLink: e.target.value });
+                    }}
                     placeholder="https://esb.mponline.gov.in"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.applyLink ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.applyLink && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.applyLink}</p>
+                  )}
                 </div>
 
                 <div>
@@ -970,8 +1073,49 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.officialWebsite}
-                    onChange={e => setFormData({ ...formData, officialWebsite: e.target.value })}
+                    onChange={e => {
+                      clearFieldError('officialWebsite');
+                      setFormData({ ...formData, officialWebsite: e.target.value });
+                    }}
                     placeholder="https://esb.mp.gov.in"
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.officialWebsite ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
+                  />
+                  {fieldErrors.officialWebsite && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.officialWebsite}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    सत्यापित आधिकारिक स्रोत URL (Official Source URL)
+                  </label>
+                  <input
+                    type="url"
+                    value={formData.officialSourceUrl || ''}
+                    onChange={e => {
+                      clearFieldError('officialSourceUrl');
+                      setFormData({ ...formData, officialSourceUrl: e.target.value });
+                    }}
+                    placeholder="https://mppsc.mp.gov.in/Advertisement/..."
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.officialSourceUrl ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
+                  />
+                  {fieldErrors.officialSourceUrl && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.officialSourceUrl}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    सत्यापन तिथि (Verified Date)
+                  </label>
+                  <input
+                    type="date"
+                    value={(formData.verifiedAt || '').slice(0, 10)}
+                    onChange={e => setFormData({ ...formData, verifiedAt: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
                   />
                 </div>
@@ -983,10 +1127,18 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.admitCardLink || ''}
-                    onChange={e => setFormData({ ...formData, admitCardLink: e.target.value })}
+                    onChange={e => {
+                      clearFieldError('admitCardLink');
+                      setFormData({ ...formData, admitCardLink: e.target.value });
+                    }}
                     placeholder="https://esb.mp.gov.in/admit_card"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.admitCardLink ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.admitCardLink && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.admitCardLink}</p>
+                  )}
                 </div>
 
                 <div>
@@ -996,10 +1148,18 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.resultLink || ''}
-                    onChange={e => setFormData({ ...formData, resultLink: e.target.value })}
+                    onChange={e => {
+                      clearFieldError('resultLink');
+                      setFormData({ ...formData, resultLink: e.target.value });
+                    }}
                     placeholder="https://esb.mp.gov.in/results"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.resultLink ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.resultLink && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.resultLink}</p>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2">
@@ -1009,10 +1169,18 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.answerKeyLink || ''}
-                    onChange={e => setFormData({ ...formData, answerKeyLink: e.target.value })}
+                    onChange={e => {
+                      clearFieldError('answerKeyLink');
+                      setFormData({ ...formData, answerKeyLink: e.target.value });
+                    }}
                     placeholder="https://esb.mp.gov.in/model_answer_keys"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.answerKeyLink ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.answerKeyLink && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.answerKeyLink}</p>
+                  )}
                 </div>
               </div>
 
@@ -1128,10 +1296,18 @@ export const PostFormModal: React.FC<Props> = ({
                   <input
                     type="url"
                     value={formData.canonicalUrl || ''}
-                    onChange={e => setFormData({ ...formData, canonicalUrl: e.target.value })}
-                    placeholder={`https://mpexamupdates.in/job/${formData.slug || ''}`}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    onChange={e => {
+                      clearFieldError('canonicalUrl');
+                      setFormData({ ...formData, canonicalUrl: e.target.value });
+                    }}
+                    placeholder={`https://www.mpexamupdates.in/job/${formData.slug || ''}`}
+                    className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-600 focus:outline-none ${
+                      fieldErrors.canonicalUrl ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.canonicalUrl && (
+                    <p className="text-xs text-red-600 font-semibold mt-1">{fieldErrors.canonicalUrl}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -1251,14 +1427,16 @@ export const PostFormModal: React.FC<Props> = ({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => handleSubmit('draft')}
-              className="min-h-[40px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {isSubmitting ? 'सहेजा जा रहा है...' : 'ड्राफ्ट सहेजें (Save Draft)'}
-            </button>
+            {!(isEditorRole && wasAlreadyPublished) && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleSubmit('draft')}
+                className="min-h-[40px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'सहेजा जा रहा है...' : 'ड्राफ्ट सहेजें (Save Draft)'}
+              </button>
+            )}
 
             <button
               type="button"

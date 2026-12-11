@@ -5,7 +5,7 @@ import {
   AdSlotConfig, 
   ImportantLink, 
   SiteSettings, 
-  UserProfile,
+  StaffRole,
   HomepageSectionsConfig 
 } from '../types';
 import { 
@@ -31,11 +31,17 @@ import {
   deleteDoc,
   getDoc,
   query,
-  where
+  where,
+  orderBy,
+  limit as fsLimit,
+  startAfter,
+  QueryDocumentSnapshot,
+  DocumentData
 } from 'firebase/firestore';
 
+const LEGACY_POSTS_KEY = 'mp_exam_posts_v3';
 const STORAGE_KEYS = {
-  POSTS: 'mp_exam_posts_v3',
+  PUBLIC_POSTS: 'mp_exam_public_posts_v4',
   CATEGORIES: 'mp_exam_categories_v3',
   TAGS: 'mp_exam_tags_v3',
   ADS: 'mp_exam_ads_v3',
@@ -89,6 +95,35 @@ export function invalidateCache() {
   memoryPostsCache = null;
   memoryAdminPostsCache = null;
   memoryCategoriesCache = null;
+}
+
+/**
+ * Clears all private admin/staff caches (in-memory drafts/archived posts, media library cache,
+ * and legacy mixed localStorage key) so unpublished data never persists after logout.
+ */
+export function clearPrivateAdminCache() {
+  memoryAdminPostsCache = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(LEGACY_POSTS_KEY);
+      window.localStorage.removeItem(STORAGE_KEYS.MEDIA_LIBRARY);
+    } catch {}
+  }
+}
+
+/**
+ * Safely writes ONLY published posts to the public localStorage cache.
+ * Never persists draft or archived posts in browser localStorage.
+ */
+function writePublicPostsCache(posts: Post[]) {
+  if (typeof window === 'undefined') return;
+  const publishedOnly = posts.filter(p => p && p.status === 'published');
+  try {
+    window.localStorage.removeItem(LEGACY_POSTS_KEY);
+    window.localStorage.setItem(STORAGE_KEYS.PUBLIC_POSTS, JSON.stringify(publishedOnly));
+  } catch (e) {
+    console.warn('Public posts cache save error:', e);
+  }
 }
 
 /**
@@ -149,13 +184,9 @@ export async function getPosts(): Promise<Post[]> {
       const firestorePosts = snap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
       // Deterministic sort: newest first with stable slug/id tie-breaker
       firestorePosts.sort(comparePostsNewestFirst);
-      // Cache to local storage & memory
+      // Cache ONLY published posts to public localStorage & memory
       memoryPostsCache = { data: firestorePosts, timestamp: Date.now() };
-      try {
-        localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(firestorePosts));
-      } catch (e) {
-        console.warn('LocalStorage save error:', e);
-      }
+      writePublicPostsCache(firestorePosts);
       return firestorePosts;
     } catch (error) {
       if (isFirestorePermissionError(error)) {
@@ -167,22 +198,68 @@ export async function getPosts(): Promise<Post[]> {
     }
   }
 
-  // Fallback to real cached posts if offline and Firebase is unconfigured, never fake demo posts
-  const stored = localStorage.getItem(STORAGE_KEYS.POSTS);
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((p: Post) => p.status === 'published');
-      }
-    } catch {}
+  // Fallback to real cached published posts only if offline and Firebase is unconfigured
+  if (typeof window !== 'undefined') {
+    const stored = window.localStorage.getItem(STORAGE_KEYS.PUBLIC_POSTS);
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((p: Post) => p && p.status === 'published');
+        }
+      } catch {}
+    }
   }
   return [];
 }
 
+export interface PaginatedPostsResult {
+  posts: Post[];
+  lastCursor: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
 /**
- * Admin-only post fetch used inside the authenticated admin dashboard (where isAdmin() is true).
- * Retrieves all posts unfiltered (draft, published, archived).
+ * Cursor-based Firestore pagination for scalable public post feeds (uses composite indexes on status + publishedAt).
+ */
+export async function getPublishedPostsPage(options: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  categoryId?: string;
+  postType?: Post['postType'];
+} = {}): Promise<PaginatedPostsResult> {
+  const pageSize = Math.max(1, Math.min(options.pageSize || 20, 100));
+  if (!isFirebaseConfigured || !db) {
+    const all = await getPosts();
+    return { posts: all.slice(0, pageSize), lastCursor: null, hasMore: false };
+  }
+
+  const constraints: any[] = [where('status', '==', 'published')];
+  if (options.categoryId && options.categoryId !== 'all') {
+    constraints.push(where('categoryId', '==', options.categoryId));
+  }
+  if (options.postType) {
+    constraints.push(where('postType', '==', options.postType));
+  }
+  constraints.push(orderBy('publishedAt', 'desc'));
+  if (options.cursor) {
+    constraints.push(startAfter(options.cursor));
+  }
+  constraints.push(fsLimit(pageSize + 1));
+
+  const snap = await getDocs(query(collection(db, 'posts'), ...constraints));
+  const hasMore = snap.docs.length > pageSize;
+  const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+  const posts = pageDocs.map(d => ({ ...d.data(), id: d.id } as Post));
+  const lastCursor = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+
+  return { posts, lastCursor, hasMore };
+}
+
+/**
+ * Staff-only post fetch used inside the authenticated admin/editor dashboard.
+ * Retrieves all posts unfiltered (draft, published, archived) and caches ONLY in memory
+ * (never leaks drafts/archived posts into public localStorage).
  */
 export async function getAllPostsForAdmin(): Promise<Post[]> {
   if (memoryAdminPostsCache && (Date.now() - memoryAdminPostsCache.timestamp < CACHE_TTL_MS)) {
@@ -199,9 +276,8 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
       const firestorePosts = snap.docs.map(d => ({ ...d.data(), id: d.id } as Post));
       firestorePosts.sort(comparePostsNewestFirst);
       memoryAdminPostsCache = { data: firestorePosts, timestamp: Date.now() };
-      try {
-        localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(firestorePosts));
-      } catch {}
+      // Refresh public cache strictly with published posts ONLY
+      writePublicPostsCache(firestorePosts);
       return firestorePosts;
     };
 
@@ -216,7 +292,7 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
         } catch (retryError) {
           if (isFirestorePermissionError(retryError)) {
             console.warn(
-              'Firestore admin posts list denied by deployed security rules. Publish the updated firestore.rules (with `isAdmin() || existing().status == "published"` on /posts/{postId}) to mpexam2-c4af5. Falling back to published posts.'
+              'Firestore staff posts list denied by security rules. Falling back to published posts.'
             );
             return await getPosts();
           }
@@ -228,14 +304,7 @@ export async function getAllPostsForAdmin(): Promise<Post[]> {
     }
   }
 
-  const stored = localStorage.getItem(STORAGE_KEYS.POSTS);
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
-  return [];
+  return await getPosts();
 }
 
 export async function getPublishedPosts(): Promise<Post[]> {
@@ -368,11 +437,15 @@ export function normalizePostPayloadForFirestore(post: Post): Post {
     howToApply: clampStr(post.howToApply || '', 10000),
     applyLink: clampStr(post.applyLink || '', 2048),
     officialWebsite: clampStr(post.officialWebsite || '', 2048),
+    officialSourceUrl: clampOptStr(post.officialSourceUrl, 2048),
+    verifiedAt: clampOptStr(post.verifiedAt, 64),
+    verifiedBy: clampOptStr(post.verifiedBy, 150),
     admitCardLink: clampOptStr(post.admitCardLink, 2048),
     resultLink: clampOptStr(post.resultLink, 2048),
     answerKeyLink: clampOptStr(post.answerKeyLink, 2048),
     seoTitle: clampOptStr(post.seoTitle, 400),
     seoDescription: clampOptStr(post.seoDescription, 1000),
+    metaDescription: clampOptStr(post.metaDescription, 1000),
     focusKeyword: clampOptStr(post.focusKeyword, 300),
     secondaryKeywords: clampOptStr(post.secondaryKeywords, 1500),
     canonicalUrl: clampOptStr(post.canonicalUrl, 1000),
@@ -391,16 +464,138 @@ export function normalizePostPayloadForFirestore(post: Post): Post {
   return sanitizeForFirestore(normalized);
 }
 
-export async function savePost(post: Post): Promise<Post> {
-  const posts = await getAllPostsForAdmin();
-  const updatedPost = normalizePostPayloadForFirestore(post);
-  const index = posts.findIndex(p => p.id === updatedPost.id);
+export interface PostValidationResult {
+  valid: boolean;
+  fieldErrors: Record<string, string>;
+  summary: string;
+}
 
+const SAFE_HTTP_URL_RE = /^https?:\/\/.+/i;
+const SAFE_ASSET_URL_RE = /^(\/|https?:\/\/).+/i;
+const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
+
+/**
+ * Exact field-level validation matching `firestore.rules` (isValidPost + editor lifecycle constraints)
+ * plus duplicate slug prevention so the Admin UI shows precise, actionable errors before writing.
+ */
+export function validatePostForFirestore(
+  post: Partial<Post>,
+  existingPosts: Post[] = [],
+  options: { actorRole?: StaffRole | 'user'; previousPost?: Post | null } = {}
+): PostValidationResult {
+  const fieldErrors: Record<string, string> = {};
+
+  const title = (post.title || '').trim();
+  if (!title) {
+    fieldErrors.title = 'शीर्षक (Title) आवश्यक है।';
+  } else if (title.length > 1000) {
+    fieldErrors.title = 'शीर्षक 1000 अक्षरों से कम होना चाहिए।';
+  }
+
+  const slug = (post.slug || '').trim().toLowerCase();
+  if (!slug) {
+    fieldErrors.slug = 'URL स्लग (Slug) आवश्यक है।';
+  } else if (slug.length > 300) {
+    fieldErrors.slug = 'URL स्लग 300 अक्षरों से कम होना चाहिए।';
+  } else if (!SAFE_SLUG_RE.test(slug)) {
+    fieldErrors.slug = 'स्लग में केवल अंग्रेज़ी अक्षर (a-z), अंक (0-9), हाइफ़न (-) या अंडरस्कोर (_) अनुमत हैं।';
+  } else {
+    const duplicate = existingPosts.find(
+      p => p.slug?.toLowerCase().trim() === slug && p.id !== post.id
+    );
+    if (duplicate) {
+      fieldErrors.slug = `यह स्लग ("${slug}") पहले से किसी अन्य पोस्ट में उपयोग हो चुका है। कृपया अलग स्लग चुनें।`;
+    }
+  }
+
+  const categoryId = (post.categoryId || '').trim();
+  if (!categoryId) {
+    fieldErrors.categoryId = 'श्रेणी (Category) चुनना आवश्यक है।';
+  }
+
+  if (!post.postType || !ALLOWED_POST_TYPES.has(post.postType)) {
+    fieldErrors.postType = 'अमान्य पोस्ट प्रकार (Post Type)।';
+  }
+
+  if (!post.status || !ALLOWED_POST_STATUSES.has(post.status)) {
+    fieldErrors.status = 'अमान्य स्थिति (Status)। केवल published, draft या archived अनुमत हैं।';
+  }
+
+  // Enforce Editor (Muse AI) lifecycle rules before hitting Firestore
+  if (options.actorRole === 'editor') {
+    if (post.status === 'archived') {
+      fieldErrors.status = 'Content Editor रोल को पोस्ट आर्काइव (Archive) करने की अनुमति नहीं है।';
+    } else if (options.previousPost?.status === 'published' && post.status !== 'published') {
+      fieldErrors.status = 'Content Editor रोल को पहले से प्रकाशित (Published) पोस्ट को अनपब्लिश (Draft) करने की अनुमति नहीं है।';
+    } else if (options.previousPost?.status === 'archived') {
+      fieldErrors.status = 'Content Editor रोल को आर्काइव की गई पोस्ट संपादित करने की अनुमति नहीं है।';
+    }
+  }
+
+  const httpUrlFields: Array<[keyof Post, string]> = [
+    ['applyLink', 'Apply Online लिंक'],
+    ['officialWebsite', 'आधिकारिक वेबसाइट URL'],
+    ['officialSourceUrl', 'सत्यापित आधिकारिक स्रोत URL'],
+    ['notificationPdf', 'नोटिफिकेशन PDF URL'],
+    ['notificationLink', 'नोटिफिकेशन लिंक URL'],
+    ['admitCardLink', 'एडमिट कार्ड लिंक URL'],
+    ['resultLink', 'रिजल्ट लिंक URL'],
+    ['answerKeyLink', 'उत्तर कुंजी लिंक URL'],
+    ['canonicalUrl', 'Canonical URL']
+  ];
+
+  for (const [key, label] of httpUrlFields) {
+    const rawVal = post[key];
+    if (typeof rawVal === 'string' && rawVal.trim() !== '') {
+      const trimmed = rawVal.trim();
+      if (!SAFE_HTTP_URL_RE.test(trimmed)) {
+        fieldErrors[key] = `${label} मान्य https:// या http:// URL होना चाहिए (javascript:/data: अवरुद्ध हैं)।`;
+      } else if (trimmed.length > 4096) {
+        fieldErrors[key] = `${label} की लंबाई अधिकतम सीमा से अधिक है।`;
+      }
+    }
+  }
+
+  if (typeof post.featuredImage === 'string' && post.featuredImage.trim() !== '') {
+    const imgVal = post.featuredImage.trim();
+    if (!SAFE_ASSET_URL_RE.test(imgVal)) {
+      fieldErrors.featuredImage = 'Featured Image मान्य https:// या / पथ होना चाहिए।';
+    }
+  }
+
+  if (typeof post.content === 'string' && post.content.length > 500000) {
+    fieldErrors.content = 'विस्तृत सामग्री 500,000 अक्षरों से कम होनी चाहिए।';
+  }
+
+  const errorList = Object.values(fieldErrors);
+  return {
+    valid: errorList.length === 0,
+    fieldErrors,
+    summary: errorList.join(' ')
+  };
+}
+
+export async function savePost(
+  post: Post,
+  options: { actorRole?: StaffRole | 'user' } = {}
+): Promise<Post> {
+  const posts = await getAllPostsForAdmin();
+  const previousPost = posts.find(p => p.id === post.id) || null;
+  const updatedPost = normalizePostPayloadForFirestore(post);
+
+  const validation = validatePostForFirestore(updatedPost, posts, {
+    actorRole: options.actorRole,
+    previousPost
+  });
+  if (!validation.valid) {
+    throw new Error(validation.summary || 'पोस्ट डेटा सत्यापन विफल रहा।');
+  }
+
+  // Always write to Firestore FIRST; never mutate local cache or report success if Firestore fails
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, 'posts', updatedPost.id), updatedPost);
     } catch (error) {
-      // Retry once after forcing a fresh Auth ID token in case Firestore channel lagged behind sign-in
       if (isFirestorePermissionError(error) && auth?.currentUser) {
         try {
           await auth.currentUser.getIdToken(true);
@@ -414,52 +609,72 @@ export async function savePost(post: Post): Promise<Post> {
     }
   }
 
+  const index = posts.findIndex(p => p.id === updatedPost.id);
+  const nextPosts = [...posts];
   if (index >= 0) {
-    posts[index] = updatedPost;
+    nextPosts[index] = updatedPost;
   } else {
-    posts.unshift(updatedPost);
+    nextPosts.unshift(updatedPost);
   }
 
-  try {
-    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(posts));
-  } catch {}
-  invalidateCache();
+  // Update in-memory admin cache & strictly published-only public localStorage cache
+  memoryAdminPostsCache = { data: nextPosts, timestamp: Date.now() };
+  const publishedOnly = nextPosts.filter(p => p.status === 'published');
+  memoryPostsCache = { data: publishedOnly, timestamp: Date.now() };
+  writePublicPostsCache(publishedOnly);
 
   return updatedPost;
 }
 
 export async function deletePost(postId: string): Promise<void> {
-  const posts = await getAllPostsForAdmin();
-  const filtered = posts.filter(p => p.id !== postId);
-  localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(filtered));
-  invalidateCache();
-
+  // Always delete from Firestore FIRST; never silently remove locally on DB failure
   if (isFirebaseConfigured && db) {
     try {
       await deleteDoc(doc(db, 'posts', postId));
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `posts/${postId}`);
+      if (isFirestorePermissionError(error) && auth?.currentUser) {
+        try {
+          await auth.currentUser.getIdToken(true);
+          await deleteDoc(doc(db, 'posts', postId));
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.DELETE, `posts/${postId}`);
+        }
+      } else {
+        handleFirestoreError(error, OperationType.DELETE, `posts/${postId}`);
+      }
     }
   }
+
+  const posts = await getAllPostsForAdmin();
+  const filtered = posts.filter(p => p.id !== postId);
+  memoryAdminPostsCache = { data: filtered, timestamp: Date.now() };
+  const publishedOnly = filtered.filter(p => p.status === 'published');
+  memoryPostsCache = { data: publishedOnly, timestamp: Date.now() };
+  writePublicPostsCache(publishedOnly);
 }
 
-export async function togglePublishPost(postId: string, publish: boolean): Promise<Post | null> {
+export async function togglePublishPost(
+  postId: string,
+  publish: boolean,
+  options: { actorRole?: StaffRole | 'user' } = {}
+): Promise<Post | null> {
   const posts = await getAllPostsForAdmin();
   const post = posts.find(p => p.id === postId);
   if (!post) return null;
 
   const now = new Date().toISOString();
-  post.status = publish ? 'published' : 'draft';
-  post.updatedAt = now;
-  if (publish && !post.publishedAt) {
-    post.publishedAt = now;
-  }
+  const nextPost: Post = {
+    ...post,
+    status: publish ? 'published' : 'draft',
+    updatedAt: now,
+    publishedAt: publish && !post.publishedAt ? now : post.publishedAt
+  };
 
-  return await savePost(post);
+  return await savePost(nextPost, options);
 }
 
 // Scalable session-throttled local view counter (GA4 G-FE9JTF1RKL tracks real page views;
-// Firestore posts remain strictly admin-writable with zero public writes)
+// Firestore posts remain strictly staff-writable with zero public writes)
 export async function incrementPostViews(postId: string): Promise<void> {
   if (typeof window === 'undefined') return;
   const sessionKey = `viewed_${postId}`;
@@ -468,15 +683,15 @@ export async function incrementPostViews(postId: string): Promise<void> {
   }
   sessionStorage.setItem(sessionKey, '1');
 
-  // Update local session cache only
+  // Update public local session cache only
   try {
-    const stored = localStorage.getItem(STORAGE_KEYS.POSTS);
+    const stored = localStorage.getItem(STORAGE_KEYS.PUBLIC_POSTS);
     if (stored) {
       const posts: Post[] = JSON.parse(stored);
       const post = posts.find(p => p.id === postId || p.slug === postId);
       if (post) {
         post.viewCount = (post.viewCount || 0) + 1;
-        localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(posts));
+        writePublicPostsCache(posts);
       }
     }
   } catch (e) {
@@ -559,16 +774,6 @@ export async function getCategories(): Promise<Category[]> {
 }
 
 export async function saveCategory(category: Category): Promise<Category> {
-  const categories = await getCategories();
-  const idx = categories.findIndex(c => c.id === category.id);
-  if (idx >= 0) {
-    categories[idx] = category;
-  } else {
-    categories.push(category);
-  }
-  localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
-  invalidateCache();
-
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, 'categories', category.id), sanitizeForFirestore(category));
@@ -576,15 +781,22 @@ export async function saveCategory(category: Category): Promise<Category> {
       handleFirestoreError(error, OperationType.WRITE, `categories/${category.id}`);
     }
   }
+  const categories = await getCategories();
+  const next = [...categories];
+  const idx = next.findIndex(c => c.id === category.id);
+  if (idx >= 0) {
+    next[idx] = category;
+  } else {
+    next.push(category);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(next));
+  } catch {}
+  invalidateCache();
   return category;
 }
 
 export async function deleteCategory(categoryId: string): Promise<void> {
-  const categories = await getCategories();
-  const filtered = categories.filter(c => c.id !== categoryId);
-  localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(filtered));
-  invalidateCache();
-
   if (isFirebaseConfigured && db) {
     try {
       await deleteDoc(doc(db, 'categories', categoryId));
@@ -592,6 +804,12 @@ export async function deleteCategory(categoryId: string): Promise<void> {
       handleFirestoreError(error, OperationType.DELETE, `categories/${categoryId}`);
     }
   }
+  const categories = await getCategories();
+  const filtered = categories.filter(c => c.id !== categoryId);
+  try {
+    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(filtered));
+  } catch {}
+  invalidateCache();
 }
 
 // ==========================================
@@ -628,15 +846,6 @@ export async function getTags(): Promise<Tag[]> {
 }
 
 export async function saveTag(tag: Tag): Promise<Tag> {
-  const tags = await getTags();
-  const idx = tags.findIndex(t => t.id === tag.id);
-  if (idx >= 0) {
-    tags[idx] = tag;
-  } else {
-    tags.push(tag);
-  }
-  localStorage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(tags));
-
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, 'tags', tag.id), sanitizeForFirestore(tag));
@@ -644,14 +853,21 @@ export async function saveTag(tag: Tag): Promise<Tag> {
       handleFirestoreError(error, OperationType.WRITE, `tags/${tag.id}`);
     }
   }
+  const tags = await getTags();
+  const next = [...tags];
+  const idx = next.findIndex(t => t.id === tag.id);
+  if (idx >= 0) {
+    next[idx] = tag;
+  } else {
+    next.push(tag);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(next));
+  } catch {}
   return tag;
 }
 
 export async function deleteTag(tagId: string): Promise<void> {
-  const tags = await getTags();
-  const filtered = tags.filter(t => t.id !== tagId);
-  localStorage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(filtered));
-
   if (isFirebaseConfigured && db) {
     try {
       await deleteDoc(doc(db, 'tags', tagId));
@@ -659,6 +875,11 @@ export async function deleteTag(tagId: string): Promise<void> {
       handleFirestoreError(error, OperationType.DELETE, `tags/${tagId}`);
     }
   }
+  const tags = await getTags();
+  const filtered = tags.filter(t => t.id !== tagId);
+  try {
+    localStorage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(filtered));
+  } catch {}
 }
 
 // ==========================================
@@ -694,17 +915,8 @@ export async function getAdSlots(): Promise<AdSlotConfig[]> {
 }
 
 export async function saveAdSlot(slot: AdSlotConfig): Promise<AdSlotConfig> {
-  const ads = await getAdSlots();
   const slotKey = slot.slotKey || slot.slot || slot.id;
   const normalizedSlot = { ...slot, id: slot.id || slotKey, slotKey };
-
-  const idx = ads.findIndex(a => (a.slotKey === slotKey || a.id === normalizedSlot.id));
-  if (idx >= 0) {
-    ads[idx] = normalizedSlot;
-  } else {
-    ads.push(normalizedSlot);
-  }
-  localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(ads));
 
   if (isFirebaseConfigured && db) {
     try {
@@ -713,6 +925,18 @@ export async function saveAdSlot(slot: AdSlotConfig): Promise<AdSlotConfig> {
       handleFirestoreError(error, OperationType.WRITE, `ads/${normalizedSlot.id}`);
     }
   }
+
+  const ads = await getAdSlots();
+  const next = [...ads];
+  const idx = next.findIndex(a => (a.slotKey === slotKey || a.id === normalizedSlot.id));
+  if (idx >= 0) {
+    next[idx] = normalizedSlot;
+  } else {
+    next.push(normalizedSlot);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(next));
+  } catch {}
   return normalizedSlot;
 }
 
@@ -721,10 +945,6 @@ export async function updateAdSlot(slot: AdSlotConfig): Promise<void> {
 }
 
 export async function deleteAdSlot(adId: string): Promise<void> {
-  const ads = await getAdSlots();
-  const filtered = ads.filter(a => a.id !== adId && a.slotKey !== adId);
-  localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(filtered));
-
   if (isFirebaseConfigured && db) {
     try {
       await deleteDoc(doc(db, 'ads', adId));
@@ -732,6 +952,11 @@ export async function deleteAdSlot(adId: string): Promise<void> {
       handleFirestoreError(error, OperationType.DELETE, `ads/${adId}`);
     }
   }
+  const ads = await getAdSlots();
+  const filtered = ads.filter(a => a.id !== adId && a.slotKey !== adId);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(filtered));
+  } catch {}
 }
 
 // ==========================================
@@ -767,15 +992,6 @@ export async function getImportantLinks(): Promise<ImportantLink[]> {
 }
 
 export async function saveImportantLink(link: ImportantLink): Promise<ImportantLink> {
-  const links = await getImportantLinks();
-  const idx = links.findIndex(l => l.id === link.id);
-  if (idx >= 0) {
-    links[idx] = link;
-  } else {
-    links.push(link);
-  }
-  localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(links));
-
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, 'links', link.id), sanitizeForFirestore(link));
@@ -783,14 +999,21 @@ export async function saveImportantLink(link: ImportantLink): Promise<ImportantL
       handleFirestoreError(error, OperationType.WRITE, `links/${link.id}`);
     }
   }
+  const links = await getImportantLinks();
+  const next = [...links];
+  const idx = next.findIndex(l => l.id === link.id);
+  if (idx >= 0) {
+    next[idx] = link;
+  } else {
+    next.push(link);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(next));
+  } catch {}
   return link;
 }
 
 export async function deleteImportantLink(linkId: string): Promise<void> {
-  const links = await getImportantLinks();
-  const filtered = links.filter(l => l.id !== linkId);
-  localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(filtered));
-
   if (isFirebaseConfigured && db) {
     try {
       await deleteDoc(doc(db, 'links', linkId));
@@ -798,6 +1021,11 @@ export async function deleteImportantLink(linkId: string): Promise<void> {
       handleFirestoreError(error, OperationType.DELETE, `links/${linkId}`);
     }
   }
+  const links = await getImportantLinks();
+  const filtered = links.filter(l => l.id !== linkId);
+  try {
+    localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(filtered));
+  } catch {}
 }
 
 // ==========================================
@@ -831,7 +1059,6 @@ export async function getHomepageSections(): Promise<HomepageSectionsConfig> {
 }
 
 export async function updateHomepageSections(config: HomepageSectionsConfig): Promise<HomepageSectionsConfig> {
-  localStorage.setItem(STORAGE_KEYS.HOMEPAGE, JSON.stringify(config));
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, 'homepageSections', 'config'), sanitizeForFirestore(config));
@@ -839,6 +1066,9 @@ export async function updateHomepageSections(config: HomepageSectionsConfig): Pr
       handleFirestoreError(error, OperationType.WRITE, 'homepageSections/config');
     }
   }
+  try {
+    localStorage.setItem(STORAGE_KEYS.HOMEPAGE, JSON.stringify(config));
+  } catch {}
   return config;
 }
 
@@ -924,9 +1154,11 @@ export function getCachedInitialSnapshot(): CachedInitialSnapshot {
 
   let cachedPosts: Post[] = [];
   if (memoryPostsCache?.data && memoryPostsCache.data.length > 0) {
-    cachedPosts = [...memoryPostsCache.data].sort(comparePostsNewestFirst);
+    cachedPosts = [...memoryPostsCache.data]
+      .filter(p => p && p.status === 'published')
+      .sort(comparePostsNewestFirst);
   } else {
-    const storedPosts = safeParse<Post[]>(STORAGE_KEYS.POSTS);
+    const storedPosts = safeParse<Post[]>(STORAGE_KEYS.PUBLIC_POSTS);
     if (Array.isArray(storedPosts) && storedPosts.length > 0) {
       cachedPosts = storedPosts
         .filter(p => p && p.status === 'published')
@@ -991,7 +1223,6 @@ export async function getSettings(): Promise<SiteSettings> {
 }
 
 export async function updateSettings(settings: SiteSettings): Promise<SiteSettings> {
-  localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
   if (isFirebaseConfigured && db) {
     try {
       const cleanSettings = sanitizeForFirestore(settings);
@@ -1001,6 +1232,9 @@ export async function updateSettings(settings: SiteSettings): Promise<SiteSettin
       handleFirestoreError(error, OperationType.WRITE, 'siteSettings/general');
     }
   }
+  try {
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+  } catch {}
   return settings;
 }
 
@@ -1014,7 +1248,7 @@ export async function updateSettings(settings: SiteSettings): Promise<SiteSettin
  */
 export async function replaceOldPostsWithLatestInFirestore(): Promise<{ addedCount: number; deletedCount: number }> {
   if (!isFirebaseConfigured || !db) {
-    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(INITIAL_POSTS));
+    writePublicPostsCache(INITIAL_POSTS);
     invalidateCache();
     return { addedCount: INITIAL_POSTS.length, deletedCount: 0 };
   }
@@ -1044,8 +1278,8 @@ export async function replaceOldPostsWithLatestInFirestore(): Promise<{ addedCou
     await setDoc(doc(db, 'siteSettings', 'general'), announcementUpdate, { merge: true });
     await setDoc(doc(db, 'settings', 'general'), announcementUpdate, { merge: true });
 
-    // 4. Sync local cache
-    localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(INITIAL_POSTS));
+    // 4. Sync public cache (published posts only)
+    writePublicPostsCache(INITIAL_POSTS);
     invalidateCache();
 
     return {
@@ -1106,7 +1340,7 @@ export async function seedInitialDataToFirestore(): Promise<{ postsCount: number
 }
 
 export function resetToSampleData(): void {
-  localStorage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(INITIAL_POSTS));
+  writePublicPostsCache(INITIAL_POSTS);
   localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
   localStorage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(INITIAL_TAGS));
   localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(INITIAL_AD_SLOTS));
@@ -1136,31 +1370,16 @@ export async function getMediaLibrary(): Promise<MediaLibraryItem[]> {
       if (snap.exists()) {
         const data = snap.data();
         const items = Array.isArray(data?.items) ? (data.items as MediaLibraryItem[]) : [];
-        try {
-          localStorage.setItem(STORAGE_KEYS.MEDIA_LIBRARY, JSON.stringify(items));
-        } catch {}
         return items;
       }
     } catch (error) {
       console.error('Media library Firestore read notice:', error);
     }
   }
-
-  const stored = localStorage.getItem(STORAGE_KEYS.MEDIA_LIBRARY);
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {}
-  }
   return [];
 }
 
 export async function saveMediaLibrary(items: MediaLibraryItem[]): Promise<void> {
-  try {
-    localStorage.setItem(STORAGE_KEYS.MEDIA_LIBRARY, JSON.stringify(items));
-  } catch {}
-
   if (isFirebaseConfigured && db) {
     try {
       const payload = sanitizeForFirestore({

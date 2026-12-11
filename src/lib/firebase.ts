@@ -71,8 +71,11 @@ export const db = firestoreInstance;
 export const firestore = firestoreInstance;
 export const storage = storageInstance;
 
+export const SAFE_RASTER_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
+
 /**
- * Upload an image file to Firebase Storage with size and MIME validation
+ * Upload an image file to Firebase Storage with strict size and safe raster MIME validation
+ * (blocks image/svg+xml to prevent stored XSS).
  */
 export async function uploadImageToStorage(file: File, folder = 'posts'): Promise<string> {
   if (!storage) {
@@ -84,9 +87,8 @@ export async function uploadImageToStorage(file: File, folder = 'posts'): Promis
     throw new Error('इमेज का आकार 5MB से कम होना चाहिए (Image must be under 5MB).');
   }
 
-  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
-  if (!validTypes.includes(file.type)) {
-    throw new Error('अमान्य इमेज फॉर्मेट! केवल JPG, PNG, WEBP या SVG की अनुमति है।');
+  if (!SAFE_RASTER_IMAGE_TYPES.includes(file.type as (typeof SAFE_RASTER_IMAGE_TYPES)[number])) {
+    throw new Error('अमान्य इमेज फॉर्मेट! सुरक्षा के कारण केवल JPG, PNG, WEBP या GIF की अनुमति है (SVG अवरुद्ध है)।');
   }
 
   const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
@@ -139,7 +141,7 @@ export interface MediaUploadResult {
 }
 
 /**
- * Uploads media (image or PDF) and returns both public URL and internal storage path.
+ * Uploads media (safe raster image or PDF) and returns both public URL and internal storage path.
  */
 export async function uploadMediaFileToStorage(file: File, folder = 'media_library'): Promise<MediaUploadResult> {
   if (!storage) {
@@ -155,13 +157,13 @@ export async function uploadMediaFileToStorage(file: File, folder = 'media_libra
     if (file.size > 15 * 1024 * 1024) {
       throw new Error('PDF का आकार 15MB से कम होना चाहिए (PDF must be under 15MB).');
     }
-  } else if (file.type.startsWith('image/')) {
+  } else if (SAFE_RASTER_IMAGE_TYPES.includes(file.type as (typeof SAFE_RASTER_IMAGE_TYPES)[number])) {
     type = 'image';
     if (file.size > 5 * 1024 * 1024) {
       throw new Error('इमेज का आकार 5MB से कम होना चाहिए (Image must be under 5MB).');
     }
   } else {
-    throw new Error('केवल इमेज (JPG, PNG, WEBP) या PDF फाइल अपलोड करें।');
+    throw new Error('केवल सुरक्षित इमेज (JPG, PNG, WEBP, GIF) या PDF फाइल अपलोड करें (SVG अवरुद्ध है)।');
   }
 
   const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
@@ -213,75 +215,130 @@ export async function deleteMediaFromStorage(pathOrUrl: string): Promise<boolean
 }
 
 /**
- * Primary Authorized Administrator for Firebase Project: mpexam2-c4af5.
- * Bound strictly to both Firebase Authentication UID and email address.
- * Any additional administrators MUST have an explicit Firestore `admins/{uid}`
- * document with `uid === user.uid`, `role === 'admin'`, and `active === true`.
+ * Primary Authorized Owner for Firebase Project: mpexam2-c4af5.
+ * Revocable: if `admins/{PRIMARY_ADMIN_UID}` exists with `active: false`, access is denied.
+ * All delegated staff MUST have an explicit Firestore `admins/{uid}` document with
+ * `uid === user.uid`, `role in ['owner', 'admin', 'editor']`, and `active === true`.
  */
 export const PRIMARY_ADMIN_UID = '41vHkySDajYAO8HAjhfNVHRJTfH2';
 export const PRIMARY_ADMIN_EMAIL = 'gig.ritik546@gmail.com';
 
+export interface StaffAuthorizationResult {
+  authorized: boolean;
+  role: 'owner' | 'admin' | 'editor' | 'user';
+  active: boolean;
+  displayName: string;
+}
+
 /**
- * Strict Admin authorization check:
- * 1. Primary authorized admin UID (`41vHkySDajYAO8HAjhfNVHRJTfH2`) matching `gig.ritik546@gmail.com`
- *    -> ensures/syncs their `admins/{uid}` record in Firestore.
- * 2. Delegated admins -> requires an explicit Firestore `admins/{uid}` document with
- *    `uid === user.uid`, `role === 'admin'`, and `active === true`.
- * Never grants admin access to arbitrary authenticated users.
+ * Resolves exact RBAC role (`owner` | `admin` | `editor`) and active status from Firestore `admins/{uid}`.
+ * Enforces explicit `active === true` (missing `active` is rejected for non-bootstrap records)
+ * and respects revocation even for the primary owner UID.
  */
-export async function verifyAdminAuthorization(user: User): Promise<boolean> {
+export async function getStaffAuthorization(user: User): Promise<StaffAuthorizationResult> {
   const userEmail = (user.email || '').toLowerCase().trim();
-  const isPrimaryAdmin =
+  const isPrimaryOwnerIdentity =
     user.uid === PRIMARY_ADMIN_UID &&
     userEmail === PRIMARY_ADMIN_EMAIL.toLowerCase();
 
-  // 1. Primary authorized administrator (UID + email bound)
-  if (isPrimaryAdmin) {
-    if (db) {
-      try {
-        const adminDocRef = doc(db, 'admins', user.uid);
-        const now = new Date().toISOString();
-        const existingSnap = await getDoc(adminDocRef).catch(() => null);
-        const existingData = existingSnap?.exists() ? existingSnap.data() : null;
-
-        await setDoc(
-          adminDocRef,
-          {
-            uid: user.uid,
-            email: userEmail,
-            role: 'admin',
-            active: true,
-            displayName: user.displayName || existingData?.displayName || 'MP Exam Update Admin',
-            createdAt: existingData?.createdAt || now,
-            updatedAt: now
-          },
-          { merge: true }
-        );
-      } catch (writeErr) {
-        console.warn('Notice syncing primary admin doc:', writeErr);
-      }
-    }
-    return true;
-  }
-
-  // 2. Delegated admins require an explicit active `admins/{uid}` record in Firestore
   if (!db) {
-    return false;
+    return {
+      authorized: isPrimaryOwnerIdentity,
+      role: isPrimaryOwnerIdentity ? 'owner' : 'user',
+      active: isPrimaryOwnerIdentity,
+      displayName: user.displayName || 'Authorized Owner'
+    };
   }
 
   try {
     const adminDocRef = doc(db, 'admins', user.uid);
     const snap = await getDoc(adminDocRef);
+
     if (snap.exists()) {
       const data = snap.data();
-      const uidMatches = !data.uid || data.uid === user.uid;
-      const isActive = data.active !== false;
-      return uidMatches && data.role === 'admin' && isActive;
+      const uidMatches = data.uid === user.uid;
+      const isExplicitlyActive = data.active === true;
+      const rawRole = data.role;
+
+      if (!uidMatches || !isExplicitlyActive) {
+        return {
+          authorized: false,
+          role: 'user',
+          active: false,
+          displayName: user.displayName || ''
+        };
+      }
+
+      if (rawRole === 'owner' || (isPrimaryOwnerIdentity && rawRole === 'admin')) {
+        return {
+          authorized: true,
+          role: 'owner',
+          active: true,
+          displayName: data.displayName || user.displayName || 'Portal Owner'
+        };
+      }
+
+      if (rawRole === 'admin' || rawRole === 'editor') {
+        return {
+          authorized: true,
+          role: rawRole,
+          active: true,
+          displayName: data.displayName || user.displayName || (rawRole === 'editor' ? 'Content Editor' : 'Portal Admin')
+        };
+      }
+
+      return {
+        authorized: false,
+        role: 'user',
+        active: false,
+        displayName: user.displayName || ''
+      };
+    }
+
+    // Bootstrap primary owner record only if admins/{PRIMARY_ADMIN_UID} does not exist yet
+    if (isPrimaryOwnerIdentity) {
+      const now = new Date().toISOString();
+      try {
+        await setDoc(
+          adminDocRef,
+          {
+            uid: user.uid,
+            email: userEmail,
+            role: 'owner',
+            active: true,
+            displayName: user.displayName || 'MP Exam Update Owner',
+            createdAt: now,
+            updatedAt: now
+          },
+          { merge: true }
+        );
+      } catch (writeErr) {
+        console.warn('Notice bootstrapping owner doc:', writeErr);
+      }
+      return {
+        authorized: true,
+        role: 'owner',
+        active: true,
+        displayName: user.displayName || 'MP Exam Update Owner'
+      };
     }
   } catch (err) {
-    console.warn('Error checking admin document in admins collection:', err);
+    console.warn('Error checking staff document in admins collection:', err);
   }
 
-  return false;
+  return {
+    authorized: false,
+    role: 'user',
+    active: false,
+    displayName: user.displayName || ''
+  };
+}
+
+/**
+ * Backward-compatible boolean helper that returns true for any active staff role (`owner` | `admin` | `editor`).
+ */
+export async function verifyAdminAuthorization(user: User): Promise<boolean> {
+  const result = await getStaffAuthorization(user);
+  return result.authorized;
 }
 

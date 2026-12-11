@@ -46,7 +46,8 @@ import { AdManager } from './AdManager';
 import { HomepageManager } from './HomepageManager';
 import { MediaManager } from './MediaManager';
 import { SettingsManager } from './SettingsManager';
-import { isFirebaseConfigured, testFirebaseConnection } from '../../services/firebase';
+import { isFirebaseConfigured } from '../../services/firebase';
+import { getDeadlineInfo } from '../../utils/deadlineStatus';
 
 interface Props {
   posts: Post[];
@@ -114,6 +115,10 @@ export const AdminDashboard: React.FC<Props> = ({
   onViewPost,
   onNavigateHome
 }) => {
+  const actorRole = currentUser?.role || 'user';
+  const isOwnerOrAdmin = actorRole === 'owner' || actorRole === 'admin';
+  const isEditorRole = actorRole === 'editor';
+
   // Navigation tabs (Requirement #3)
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
 
@@ -123,6 +128,8 @@ export const AdminDashboard: React.FC<Props> = ({
   // Post editor modal state
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   // Keep browser tab title and robots meta strictly scoped to Admin CMS (never show stale 404 title)
   useEffect(() => {
@@ -184,27 +191,36 @@ export const AdminDashboard: React.FC<Props> = ({
       return;
     }
 
-    const validTabs: AdminTab[] = ['categories', 'tags', 'media', 'ads', 'homepage', 'settings'];
-    if (validTabs.includes(lowerSub as AdminTab)) {
+    const allowedTabs: AdminTab[] = isOwnerOrAdmin
+      ? ['categories', 'tags', 'media', 'ads', 'homepage', 'settings']
+      : ['media'];
+    if (allowedTabs.includes(lowerSub as AdminTab)) {
       setActiveTab(lowerSub as AdminTab);
       setIsEditorOpen(false);
       setEditingPost(null);
+    } else if (!isOwnerOrAdmin && ['categories', 'tags', 'ads', 'homepage', 'settings'].includes(lowerSub)) {
+      setActiveTab('dashboard');
+      setIsEditorOpen(false);
+      setEditingPost(null);
     }
-  }, [adminSubPath, posts]);
+  }, [adminSubPath, posts, isOwnerOrAdmin]);
 
   const switchTab = useCallback((tab: AdminTab) => {
+    if (!isOwnerOrAdmin && !['dashboard', 'posts', 'media'].includes(tab)) {
+      return;
+    }
     setActiveTab(tab);
     setIsEditorOpen(false);
     setEditingPost(null);
     if (onAdminNavigate) {
       onAdminNavigate(tab === 'dashboard' ? '' : tab);
     }
-  }, [onAdminNavigate]);
+  }, [onAdminNavigate, isOwnerOrAdmin]);
 
   // Posts list filter & search state
   const [postSearchQuery, setPostSearchQuery] = useState('');
   const [postCategoryFilter, setPostCategoryFilter] = useState('all');
-  const [postStatusFilter, setPostStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [postStatusFilter, setPostStatusFilter] = useState<'all' | 'published' | 'draft' | 'expired'>('all');
   const [toastMessage, setToastMessage] = useState('');
   const [confirmLatestSync, setConfirmLatestSync] = useState(false);
   const [isSyncingLatest, setIsSyncingLatest] = useState(false);
@@ -216,7 +232,7 @@ export const AdminDashboard: React.FC<Props> = ({
   };
 
   const handleConfirmLatestSync = async () => {
-    if (!onReplaceLatestPosts) return;
+    if (!onReplaceLatestPosts || !isOwnerOrAdmin) return;
     setIsSyncingLatest(true);
     setSyncError('');
     try {
@@ -230,10 +246,18 @@ export const AdminDashboard: React.FC<Props> = ({
     }
   };
 
-  // Metrics (Requirement #3)
+  // Metrics (Requirement #3 + Expired Posts Review without auto-deletion)
   const totalPostsCount = posts.length;
   const publishedPostsCount = posts.filter(p => p.status === 'published').length;
   const draftPostsCount = posts.filter(p => p.status === 'draft').length;
+  const expiredPublishedPosts = useMemo(() => {
+    return posts.filter(
+      p =>
+        p.status === 'published' &&
+        (p.postType === 'job' || p.postType === 'admission') &&
+        getDeadlineInfo(p.applicationLastDate, p.applicationStartDate).isClosed
+    );
+  }, [posts]);
   const totalCategoriesCount = categories.length;
   const totalViewsCount = useMemo(() => {
     return posts.reduce((sum, p) => sum + (p.viewCount || 0), 0);
@@ -252,9 +276,14 @@ export const AdminDashboard: React.FC<Props> = ({
         postCategoryFilter === 'all' || 
         p.categoryId === postCategoryFilter;
 
+      const isExpiredJob =
+        p.status === 'published' &&
+        (p.postType === 'job' || p.postType === 'admission') &&
+        getDeadlineInfo(p.applicationLastDate, p.applicationStartDate).isClosed;
+
       const matchesStatus = 
-        postStatusFilter === 'all' || 
-        p.status === postStatusFilter;
+        postStatusFilter === 'all' ||
+        (postStatusFilter === 'expired' ? isExpiredJob : p.status === postStatusFilter);
 
       return matchesSearch && matchesCat && matchesStatus;
     });
@@ -286,7 +315,12 @@ export const AdminDashboard: React.FC<Props> = ({
   };
 
   const handleTogglePublish = async (post: Post) => {
+    setActionError('');
     const nextStatus = post.status === 'published' ? 'draft' : 'published';
+    if (isEditorRole && post.status === 'published') {
+      setActionError('Content Editor रोल प्रकाशित पोस्ट को अनपब्लिश (Draft) नहीं कर सकता।');
+      return;
+    }
     const updated: Post = {
       ...post,
       status: nextStatus,
@@ -304,18 +338,19 @@ export const AdminDashboard: React.FC<Props> = ({
       await onSavePost(updated);
       showToast(`पोस्ट "${post.title.slice(0, 25)}..." अब ${nextStatus === 'published' ? 'प्रकाशित' : 'ड्राफ्ट'} है।`);
     } catch (err: any) {
-      alert('त्रुटि: ' + err.message);
+      setActionError('त्रुटि: ' + (err?.message || 'स्थिति अपडेट विफल'));
     }
   };
 
   const handleDeletePostConfirm = async (post: Post) => {
-    if (confirm(`क्या आप निश्चित रूप से पोस्ट "${post.title}" को हटाना चाहते हैं? यह क्रिया पूर्ववत नहीं की जा सकती।`)) {
-      try {
-        await onDeletePost(post.id);
-        showToast('पोस्ट सफलतापूर्वक हटा दी गई।');
-      } catch (err: any) {
-        alert('हटाने में त्रुटि: ' + err.message);
-      }
+    if (!isOwnerOrAdmin) return;
+    setActionError('');
+    try {
+      await onDeletePost(post.id);
+      setConfirmDeletePostId(null);
+      showToast('पोस्ट सफलतापूर्वक हटा दी गई।');
+    } catch (err: any) {
+      setActionError('हटाने में त्रुटि: ' + (err?.message || 'अनुमति त्रुटि'));
     }
   };
 
@@ -324,16 +359,17 @@ export const AdminDashboard: React.FC<Props> = ({
     showToast('विज्ञप्ति सफलतापूर्वक सहेजी गई!');
   };
 
-  const navItems: { id: typeof activeTab; label: string; icon: any; count?: number }[] = [
+  const allNavItems: { id: typeof activeTab; label: string; icon: any; count?: number; adminOnly?: boolean }[] = [
     { id: 'dashboard', label: 'डैशबोर्ड (Dashboard)', icon: LayoutDashboard },
     { id: 'posts', label: 'विज्ञप्तियां (Posts CMS)', icon: FileText, count: totalPostsCount },
-    { id: 'categories', label: 'श्रेणियां (Categories)', icon: Layers, count: totalCategoriesCount },
-    { id: 'tags', label: 'टैग्स (Tags)', icon: TagIcon, count: tags.length },
+    { id: 'categories', label: 'श्रेणियां (Categories)', icon: Layers, count: totalCategoriesCount, adminOnly: true },
+    { id: 'tags', label: 'टैग्स (Tags)', icon: TagIcon, count: tags.length, adminOnly: true },
     { id: 'media', label: 'मीडिया व फाइल्स (Media)', icon: ImageIcon },
-    { id: 'ads', label: 'विज्ञापन (Advertisements)', icon: Megaphone },
-    { id: 'homepage', label: 'होमपेज लेआउट (Homepage)', icon: HomeIcon },
-    { id: 'settings', label: 'सेटिंग्स व SEO (Settings)', icon: SettingsIcon },
+    { id: 'ads', label: 'विज्ञापन (Advertisements)', icon: Megaphone, adminOnly: true },
+    { id: 'homepage', label: 'होमपेज लेआउट (Homepage)', icon: HomeIcon, adminOnly: true },
+    { id: 'settings', label: 'सेटिंग्स व SEO (Settings)', icon: SettingsIcon, adminOnly: true },
   ];
+  const navItems = allNavItems.filter(item => !item.adminOnly || isOwnerOrAdmin);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-100 text-slate-900">
@@ -418,8 +454,16 @@ export const AdminDashboard: React.FC<Props> = ({
                 {currentUser?.email || currentUser?.displayName || 'Super Admin'}
               </p>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
-              Admin
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                actorRole === 'owner'
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : actorRole === 'admin'
+                    ? 'bg-blue-500/20 text-blue-300'
+                    : 'bg-amber-500/20 text-amber-300'
+              }`}
+            >
+              {actorRole === 'owner' ? 'Owner' : actorRole === 'admin' ? 'Admin' : 'Editor'}
             </span>
           </div>
 
@@ -488,6 +532,27 @@ export const AdminDashboard: React.FC<Props> = ({
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
         
+        {/* Action Error Banner */}
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl p-3.5 text-xs flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span className="font-semibold break-words">{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError('')}
+              aria-label="Dismiss error"
+              className="text-red-500 hover:text-red-800 p-1 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Firebase Config Notice if offline/unconfigured */}
         {!isFirebaseConfigured && (
           <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-4 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
@@ -622,55 +687,117 @@ export const AdminDashboard: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleOpenNewPost}
-                  className="w-full py-3 px-4 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all"
+                  className="w-full py-3 px-4 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>नई विज्ञप्ति बनाएं (Create Post)</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => switchTab('categories')}
-                  className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
-                >
-                  <Layers className="w-4 h-4 text-purple-600" />
-                  <span>श्रेणियां प्रबंधित करें</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => switchTab('ads')}
-                  className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
-                >
-                  <Megaphone className="w-4 h-4 text-amber-600" />
-                  <span>विज्ञापन एवं AdSense</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => switchTab('homepage')}
-                  className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
-                >
-                  <HomeIcon className="w-4 h-4 text-emerald-600" />
-                  <span>होमपेज लेआउट टॉगल</span>
-                </button>
-
-                {onReplaceLatestPosts && (
+                {expiredPublishedPosts.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
+                      setPostStatusFilter('expired');
                       switchTab('posts');
-                      setConfirmLatestSync(true);
                     }}
-                    className="w-full py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold rounded-xl text-xs flex items-center justify-between gap-2 transition-all cursor-pointer"
                   >
-                    <RefreshCw className="w-4 h-4 text-emerald-600" />
-                    <span>नई भर्तियां अपडेट करें (Nov–Dec 2026)</span>
+                    <span className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-amber-600" />
+                      <span>समीक्षा हेतु एक्सपायर भर्तियां</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 font-mono text-[11px]">
+                      {expiredPublishedPosts.length}
+                    </span>
                   </button>
+                )}
+
+                {isOwnerOrAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('categories')}
+                      className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <Layers className="w-4 h-4 text-purple-600" />
+                      <span>श्रेणियां प्रबंधित करें</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => switchTab('ads')}
+                      className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <Megaphone className="w-4 h-4 text-amber-600" />
+                      <span>विज्ञापन एवं AdSense</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => switchTab('homepage')}
+                      className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <HomeIcon className="w-4 h-4 text-emerald-600" />
+                      <span>होमपेज लेआउट टॉगल</span>
+                    </button>
+                  </>
+                )}
+
+                {isEditorRole && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+                    <strong className="text-slate-800 block mb-0.5">Content Editor (Least-Privilege)</strong>
+                    आप नई विज्ञप्तियां बना, संपादित और प्रकाशित कर सकते हैं। डिलीट, सेटिंग्स, विज्ञापन व श्रेणी परिवर्तन केवल Owner/Admin के लिए आरक्षित हैं।
+                  </div>
                 )}
               </div>
 
             </div>
+
+            {/* Expired Published Posts Review Card (Owner visibility — never auto-deleted) */}
+            {expiredPublishedPosts.length > 0 && (
+              <div className="bg-white rounded-2xl border border-amber-200 shadow-2xs p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="font-black text-sm text-amber-950 flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-amber-600" />
+                      <span>समीक्षा सूची: आवेदन तिथि समाप्त भर्तियां ({expiredPublishedPosts.length})</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      ये प्रकाशित भर्तियां ऑटो-डिलीट नहीं की जातीं ताकि पुराने संदर्भ व URL सुरक्षित रहें। इन्हें "आवेदन बंद" बैज के साथ दिखाया जाता है (JobPosting स्कीमा स्वतः हटा दिया जाता है)।
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPostStatusFilter('expired');
+                      switchTab('posts');
+                    }}
+                    className="text-xs font-bold text-amber-800 hover:underline cursor-pointer"
+                  >
+                    सभी देखें →
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {expiredPublishedPosts.slice(0, 5).map(post => (
+                    <div key={post.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-800 truncate">{post.title}</div>
+                        <div className="text-[11px] text-slate-500">
+                          अंतिम तिथि: <span className="font-semibold text-red-600">{post.applicationLastDate}</span> • {post.organization}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleEditPost(post)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-[11px] shrink-0 cursor-pointer"
+                      >
+                        समीक्षा करें
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -690,7 +817,7 @@ export const AdminDashboard: React.FC<Props> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                {onReplaceLatestPosts && (
+                {isOwnerOrAdmin && onReplaceLatestPosts && (
                   <button
                     type="button"
                     onClick={() => {
@@ -717,7 +844,7 @@ export const AdminDashboard: React.FC<Props> = ({
             </div>
 
             {/* Inline Confirmation Banner for Replacing Old Posts with Latest Nov–Dec 2026 Jobs */}
-            {confirmLatestSync && onReplaceLatestPosts && (
+            {isOwnerOrAdmin && confirmLatestSync && onReplaceLatestPosts && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">
                 <div className="space-y-1">
                   <p className="font-bold text-emerald-950">
@@ -792,6 +919,7 @@ export const AdminDashboard: React.FC<Props> = ({
                   <option value="all">सभी ({posts.length})</option>
                   <option value="published">प्रकाशित ({publishedPostsCount})</option>
                   <option value="draft">ड्राफ्ट ({draftPostsCount})</option>
+                  <option value="expired">एक्सपायर समीक्षा ({expiredPublishedPosts.length})</option>
                 </select>
               </div>
             </div>
@@ -829,7 +957,13 @@ export const AdminDashboard: React.FC<Props> = ({
                         </td>
 
                         <td className="p-3 whitespace-nowrap font-semibold text-red-600">
-                          {post.applicationLastDate || 'शीघ्र'}
+                          <div>{post.applicationLastDate || 'शीघ्र'}</div>
+                          {(post.postType === 'job' || post.postType === 'admission') &&
+                            getDeadlineInfo(post.applicationLastDate, post.applicationStartDate).isClosed && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">
+                                आवेदन बंद
+                              </span>
+                            )}
                         </td>
 
                         <td className="p-3 text-center whitespace-nowrap font-mono text-slate-600">
@@ -840,11 +974,18 @@ export const AdminDashboard: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => handleTogglePublish(post)}
-                            title="क्लिक कर स्थिति बदलें"
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-transform active:scale-95 cursor-pointer ${
-                              post.status === 'published'
-                                ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
-                                : 'bg-amber-100 hover:bg-amber-200 text-amber-800'
+                            disabled={isEditorRole && post.status === 'published'}
+                            title={
+                              isEditorRole && post.status === 'published'
+                                ? 'Content Editor प्रकाशित पोस्ट को अनपब्लिश नहीं कर सकता'
+                                : 'क्लिक कर स्थिति बदलें'
+                            }
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-transform active:scale-95 ${
+                              isEditorRole && post.status === 'published'
+                                ? 'bg-emerald-100 text-emerald-800 opacity-80 cursor-not-allowed'
+                                : post.status === 'published'
+                                  ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 cursor-pointer'
+                                  : 'bg-amber-100 hover:bg-amber-200 text-amber-800 cursor-pointer'
                             }`}
                           >
                             {post.status === 'published' ? '🟢 प्रकाशित' : '🟡 ड्राफ्ट'}
@@ -857,7 +998,7 @@ export const AdminDashboard: React.FC<Props> = ({
                               type="button"
                               onClick={() => onViewPost(post.slug || post.id)}
                               title="पब्लिक पेज देखें"
-                              className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                              className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Eye className="w-4 h-4" />
                             </button>
@@ -865,18 +1006,39 @@ export const AdminDashboard: React.FC<Props> = ({
                               type="button"
                               onClick={() => handleEditPost(post)}
                               title="संपादित करें"
-                              className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                              className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePostConfirm(post)}
-                              title="हटाएं"
-                              className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {isOwnerOrAdmin && (
+                              confirmDeletePostId === post.id ? (
+                                <div className="inline-flex items-center gap-1 ml-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePostConfirm(post)}
+                                    className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-md text-[10px] font-bold cursor-pointer"
+                                  >
+                                    हटाएं
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePostId(null)}
+                                    className="px-2 py-1 bg-slate-100 text-slate-700 rounded-md text-[10px] font-semibold cursor-pointer"
+                                  >
+                                    रद्द
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeletePostId(post.id)}
+                                  title="हटाएं"
+                                  className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -896,8 +1058,8 @@ export const AdminDashboard: React.FC<Props> = ({
           </div>
         )}
 
-        {/* TAB 3: CATEGORIES */}
-        {activeTab === 'categories' && (
+        {/* TAB 3: CATEGORIES (Owner/Admin only) */}
+        {isOwnerOrAdmin && activeTab === 'categories' && (
           <CategoryManager
             categories={categories}
             onSaveCategory={onSaveCategory}
@@ -905,8 +1067,8 @@ export const AdminDashboard: React.FC<Props> = ({
           />
         )}
 
-        {/* TAB 4: TAGS */}
-        {activeTab === 'tags' && onSaveTag && onDeleteTag && (
+        {/* TAB 4: TAGS (Owner/Admin only) */}
+        {isOwnerOrAdmin && activeTab === 'tags' && onSaveTag && onDeleteTag && (
           <TagManager
             tags={tags}
             onSaveTag={onSaveTag}
@@ -916,19 +1078,19 @@ export const AdminDashboard: React.FC<Props> = ({
 
         {/* TAB 5: MEDIA */}
         {activeTab === 'media' && (
-          <MediaManager />
+          <MediaManager canManageLibrary={isOwnerOrAdmin} />
         )}
 
-        {/* TAB 6: ADS */}
-        {activeTab === 'ads' && (
+        {/* TAB 6: ADS (Owner/Admin only) */}
+        {isOwnerOrAdmin && activeTab === 'ads' && (
           <AdManager
             adSlots={adSlots}
             onSaveAdSlot={onUpdateAdSlot}
           />
         )}
 
-        {/* TAB 7: HOMEPAGE */}
-        {activeTab === 'homepage' && onSaveHomepageSections && (
+        {/* TAB 7: HOMEPAGE (Owner/Admin only) */}
+        {isOwnerOrAdmin && activeTab === 'homepage' && onSaveHomepageSections && (
           <HomepageManager
             sections={homepageSections}
             settings={settings}
@@ -937,8 +1099,8 @@ export const AdminDashboard: React.FC<Props> = ({
           />
         )}
 
-        {/* TAB 8: SETTINGS */}
-        {activeTab === 'settings' && (
+        {/* TAB 8: SETTINGS (Owner/Admin only) */}
+        {isOwnerOrAdmin && activeTab === 'settings' && (
           <SettingsManager
             settings={settings}
             onSaveSettings={onSaveSettings}
@@ -954,6 +1116,8 @@ export const AdminDashboard: React.FC<Props> = ({
           post={editingPost}
           categories={categories}
           availableTags={tags}
+          existingPosts={posts}
+          actorRole={actorRole}
           onClose={handleCloseEditor}
           onSave={handleSavePostWrapper}
         />

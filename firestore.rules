@@ -8,37 +8,64 @@ service cloud.firestore {
     }
 
     // ==========================================
-    // AUTHENTICATION & AUTHORIZATION HELPERS
-    // Firebase Project: mpexam2-c4af5
+    // AUTHENTICATION & LEAST-PRIVILEGE RBAC HELPERS
+    // Firebase Project: mpexam2-c4af5 | Database: (default)
+    // Roles: owner > admin > editor (Muse AI least-privilege)
     // ==========================================
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Primary Authorized Administrator (strictly bound to Firebase Auth UID)
-    function isPrimaryAdmin() {
-      return isSignedIn() && request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2';
+    function hasStaffDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // Safely validates an `admins/{uid}` document without throwing if optional `uid` or `active` fields were omitted
-    function isActiveAdminRecord(adminData) {
-      return adminData.role == 'admin' &&
-        (!('active' in adminData) || adminData.active == true) &&
-        (!('uid' in adminData) || adminData.uid == request.auth.uid);
+    function staffData() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
     }
 
-    // Role-based admin authorization:
-    // Grants admin access ONLY to the Primary Admin UID or an explicit active `admins/{uid}` record.
-    // Never grants admin access to arbitrary authenticated users.
-    function isAdmin() {
-      return isSignedIn() && (
-        isPrimaryAdmin() ||
+    // Strict active staff check: requires explicit boolean active == true and matching uid
+    function hasActiveRole(allowedRoles) {
+      return hasStaffDoc() &&
+        staffData().active is bool &&
+        staffData().active == true &&
+        staffData().uid is string &&
+        staffData().uid == request.auth.uid &&
+        staffData().role in allowedRoles;
+    }
+
+    // Revocable primary owner bootstrap:
+    // Allows primary owner UID only if admins/{uid} does not exist yet OR is explicitly active == true.
+    // Setting active == false on admins/41vHkySDajYAO8HAjhfNVHRJTfH2 immediately revokes access.
+    function isPrimaryOwner() {
+      return isSignedIn() &&
+        request.auth.uid == '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
         (
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-          isActiveAdminRecord(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
-        )
-      );
+          !hasStaffDoc() ||
+          (
+            staffData().active is bool &&
+            staffData().active == true &&
+            staffData().role in ['owner', 'admin']
+          )
+        );
+    }
+
+    function isOwner() {
+      return isPrimaryOwner() || hasActiveRole(['owner']);
+    }
+
+    function isAdmin() {
+      return isOwner() || hasActiveRole(['admin']);
+    }
+
+    function isContentEditor() {
+      return hasActiveRole(['editor']);
+    }
+
+    function isStaff() {
+      return isAdmin() || isContentEditor();
     }
 
     // ==========================================
@@ -59,6 +86,29 @@ service cloud.firestore {
 
     function optStr(data, key, maxLen) {
       return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Rejects javascript:, data:, vbscript: XSS URI schemes on external links
+    function optSafeHttpUrl(data, key, maxLen) {
+      return !(key in data) ||
+        data[key] == null ||
+        data[key] == '' ||
+        (
+          data[key] is string &&
+          data[key].size() <= maxLen &&
+          data[key].matches('^https?://.*')
+        );
+    }
+
+    function optSafeAssetUrl(data, key, maxLen) {
+      return !(key in data) ||
+        data[key] == null ||
+        data[key] == '' ||
+        (
+          data[key] is string &&
+          data[key].size() <= maxLen &&
+          data[key].matches('^(/|https?://).*')
+        );
     }
 
     function optBool(data, key) {
@@ -91,28 +141,33 @@ service cloud.firestore {
 
     function isValidPost(data) {
       return data.keys().hasAll(['title', 'slug', 'categoryId', 'postType', 'status']) &&
-        data.keys().size() <= 80 &&
+        data.keys().size() <= 85 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 1000 &&
         data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 300 &&
+        data.slug.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 200 &&
-        data.postType is string && data.postType.size() >= 1 && data.postType.size() <= 64 &&
+        data.postType in ['job', 'admit_card', 'result', 'answer_key', 'syllabus', 'scheme', 'previous_paper', 'admission'] &&
         data.status in ['published', 'draft', 'archived'] &&
         optStr(data, 'id', 200) &&
         optStr(data, 'titleHindi', 1000) &&
         optStr(data, 'excerpt', 10000) &&
         optStr(data, 'content', 500000) &&
         optStr(data, 'organization', 500) &&
-        optStr(data, 'featuredImage', 4096) &&
-        optStr(data, 'notificationPdf', 4096) &&
-        optStr(data, 'notificationLink', 4096) &&
-        optStr(data, 'applyLink', 4096) &&
-        optStr(data, 'officialWebsite', 4096) &&
-        optStr(data, 'admitCardLink', 4096) &&
-        optStr(data, 'resultLink', 4096) &&
-        optStr(data, 'answerKeyLink', 4096) &&
+        optSafeAssetUrl(data, 'featuredImage', 4096) &&
+        optSafeHttpUrl(data, 'notificationPdf', 4096) &&
+        optSafeHttpUrl(data, 'notificationLink', 4096) &&
+        optSafeHttpUrl(data, 'applyLink', 4096) &&
+        optSafeHttpUrl(data, 'officialWebsite', 4096) &&
+        optSafeHttpUrl(data, 'officialSourceUrl', 4096) &&
+        optSafeHttpUrl(data, 'admitCardLink', 4096) &&
+        optSafeHttpUrl(data, 'resultLink', 4096) &&
+        optSafeHttpUrl(data, 'answerKeyLink', 4096) &&
+        optStr(data, 'verifiedAt', 64) &&
+        optStr(data, 'verifiedBy', 150) &&
         optStr(data, 'seoTitle', 600) &&
         optStr(data, 'seoDescription', 2000) &&
-        optStr(data, 'canonicalUrl', 2048) &&
+        optStr(data, 'metaDescription', 2000) &&
+        optSafeHttpUrl(data, 'canonicalUrl', 2048) &&
         optBool(data, 'featured') &&
         optNum(data, 'viewCount') &&
         optStrList(data, 'tags', 100) &&
@@ -130,7 +185,7 @@ service cloud.firestore {
         data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 &&
         optStr(data, 'id', 100) &&
         optStr(data, 'description', 600) &&
-        optStr(data, 'image', 500) &&
+        optSafeAssetUrl(data, 'image', 500) &&
         optStr(data, 'seoTitle', 200) &&
         optStr(data, 'seoDescription', 350) &&
         optStr(data, 'icon', 60) &&
@@ -178,6 +233,7 @@ service cloud.firestore {
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
         data.url is string && data.url.size() >= 1 && data.url.size() <= 1000 &&
+        data.url.matches('^https?://.*') &&
         optStr(data, 'id', 100) &&
         optStr(data, 'titleHindi', 150) &&
         optStr(data, 'buttonLabel', 80) &&
@@ -187,13 +243,14 @@ service cloud.firestore {
         optBool(data, 'active');
     }
 
+    // Strict Admin RBAC document schema: explicit boolean `active` is REQUIRED
     function isValidAdminRecord(data, adminId) {
-      return data.keys().hasAll(['uid', 'email', 'role']) &&
+      return data.keys().hasAll(['uid', 'email', 'role', 'active']) &&
         data.keys().hasOnly(['uid', 'email', 'role', 'active', 'displayName', 'createdAt', 'updatedAt']) &&
         data.uid is string && data.uid == adminId &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
-        data.role in ['admin', 'editor'] &&
-        optBool(data, 'active') &&
+        data.role in ['owner', 'admin', 'editor'] &&
+        data.active is bool &&
         optStr(data, 'displayName', 120) &&
         optStr(data, 'createdAt', 64) &&
         optStr(data, 'updatedAt', 64);
@@ -248,18 +305,36 @@ service cloud.firestore {
     }
 
     // Posts collection:
-    // - isAdmin() MUST be evaluated first so unfiltered admin queries & non-existent doc reads short-circuit cleanly.
     // - Public visitors can read ONLY published posts (`status == 'published'`).
-    // - Unpublished drafts & archived posts are strictly restricted to authorized admins.
-    // - All writes (create, update, delete) are restricted to authorized admins only.
+    // - Staff (Owner, Admin, Content Editor) can read all posts including drafts/archived.
+    // - Content Editors (e.g. Muse AI) can create and publish posts (`draft` / `published`),
+    //   and edit drafts or published posts, but CANNOT delete posts, CANNOT create `archived` posts,
+    //   and CANNOT unpublish (`published` -> `draft`) or archive (`*` -> `archived`) existing posts.
+    // - Only Owners and Admins can archive, unpublish, or delete posts.
     match /posts/{postId} {
-      allow get: if isValidId(postId) && (isAdmin() || (resource != null && existing().status == 'published'));
-      allow list: if isAdmin() || existing().status == 'published';
-      allow create, update: if isAdmin() && isValidId(postId) && isValidPost(incoming());
+      allow get: if isValidId(postId) && (isStaff() || (resource != null && existing().status == 'published'));
+      allow list: if isStaff() || existing().status == 'published';
+      allow create: if isValidId(postId) &&
+        isValidPost(incoming()) &&
+        (
+          isAdmin() ||
+          (isContentEditor() && incoming().status in ['draft', 'published'])
+        );
+      allow update: if isValidId(postId) &&
+        isValidPost(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isContentEditor() &&
+            existing().status != 'archived' &&
+            incoming().status in ['draft', 'published'] &&
+            !(existing().status == 'published' && incoming().status != 'published')
+          )
+        );
       allow delete: if isAdmin() && isValidId(postId);
     }
 
-    // Categories collection: Public read, Admin-only validated write
+    // Categories collection: Public read, Owner/Admin-only validated write
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId);
       allow list: if true;
@@ -267,7 +342,7 @@ service cloud.firestore {
       allow delete: if isValidId(categoryId) && isAdmin();
     }
 
-    // Tags collection: Public read, Admin-only validated write
+    // Tags collection: Public read, Owner/Admin-only validated write
     match /tags/{tagId} {
       allow get: if isValidId(tagId);
       allow list: if true;
@@ -275,7 +350,7 @@ service cloud.firestore {
       allow delete: if isValidId(tagId) && isAdmin();
     }
 
-    // Advertisements collection: Public read, Admin-only validated write
+    // Advertisements collection: Public read, Owner/Admin-only validated write
     match /ads/{adId} {
       allow get: if isValidId(adId);
       allow list: if true;
@@ -283,7 +358,7 @@ service cloud.firestore {
       allow delete: if isValidId(adId) && isAdmin();
     }
 
-    // Important Links collection: Public read, Admin-only validated write
+    // Important Links collection: Public read, Owner/Admin-only validated write
     match /links/{linkId} {
       allow get: if isValidId(linkId);
       allow list: if true;
@@ -293,9 +368,10 @@ service cloud.firestore {
 
     // Settings collection:
     // - Public visitors may read ONLY `settings/general`.
-    // - `settings/media_library` and all other documents are strictly Admin-only.
+    // - Staff may read `settings/media_library` to browse uploaded assets.
+    // - ONLY Owner/Admin may modify site settings or media library documents.
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && (settingId == 'general' || isAdmin());
+      allow get: if isValidId(settingId) && (settingId == 'general' || (settingId == 'media_library' && isStaff()) || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(settingId) && isValidSettingsDoc(incoming(), settingId) && isAdmin();
       allow delete: if isValidId(settingId) && isAdmin();
@@ -303,6 +379,7 @@ service cloud.firestore {
 
     // Site settings collection:
     // - Public visitors may read ONLY `siteSettings/general`.
+    // - ONLY Owner/Admin may modify.
     match /siteSettings/{settingId} {
       allow get: if isValidId(settingId) && (settingId == 'general' || isAdmin());
       allow list: if isAdmin();
@@ -312,6 +389,7 @@ service cloud.firestore {
 
     // Homepage sections visibility config:
     // - Public visitors may read ONLY `homepageSections/config`.
+    // - ONLY Owner/Admin may modify.
     match /homepageSections/{sectionId} {
       allow get: if isValidId(sectionId) && (sectionId == 'config' || isAdmin());
       allow list: if isAdmin();
@@ -319,13 +397,39 @@ service cloud.firestore {
       allow delete: if isValidId(sectionId) && isAdmin();
     }
 
-    // Authorized Admin RBAC directory (strictly private admin data — never publicly accessible)
+    // Authorized Staff RBAC directory (strictly private, anti-privilege-escalation):
+    // - Any signed-in user may read ONLY their own `admins/{uid}` document to verify authorization.
+    // - Owners and Admins may list staff records.
+    // - ONLY Owners can create/update/delete `owner` or `admin` records.
+    // - Admins may manage `editor` records ONLY (cannot escalate to `admin`/`owner` or touch existing admins/owners).
+    // - Editors cannot manage any `admins` record.
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming(), adminId) && isAdmin();
-      allow delete: if isAdmin() && isValidId(adminId) && request.auth.uid != adminId && adminId != '41vHkySDajYAO8HAjhfNVHRJTfH2';
+      allow create: if isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        (
+          isOwner() ||
+          (isAdmin() && incoming().role == 'editor')
+        );
+      allow update: if isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        (
+          isOwner() ||
+          (
+            isAdmin() &&
+            existing().role == 'editor' &&
+            incoming().role == 'editor' &&
+            request.auth.uid != adminId
+          )
+        );
+      allow delete: if isValidId(adminId) &&
+        request.auth.uid != adminId &&
+        adminId != '41vHkySDajYAO8HAjhfNVHRJTfH2' &&
+        (
+          isOwner() ||
+          (isAdmin() && existing().role == 'editor')
+        );
     }
   }
 }
-
