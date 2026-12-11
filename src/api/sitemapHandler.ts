@@ -1,10 +1,10 @@
-import { getLiveSitemapResult } from '../src/services/sitemapFetcher';
-import { DEFAULT_BASE_URL } from '../src/utils/sitemapGenerator';
+import { getLiveSitemapResult } from '../services/sitemapFetcher';
+import { DEFAULT_BASE_URL } from '../utils/sitemapGenerator';
 
 /**
  * Serverless handler for /sitemap.xml (Vercel / Node compatible).
- * Dynamically queries live Firestore (mpexam2-c4af5, (default) DB) for all currently published posts
- * and streams canonical XML with zero sample-data fallback.
+ * Bundled to api/sitemap.js via scripts/build-api.ts so Node ESM has zero relative
+ * src/* module resolution issues at runtime.
  */
 export default async function handler(_req: any, res: any) {
   try {

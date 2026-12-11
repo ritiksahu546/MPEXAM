@@ -1,11 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import { collection, query, where, getDocs, limit as fsLimit } from 'firebase/firestore';
-import { getSharedFirestore } from '../src/lib/firebaseConfig';
-import { INITIAL_CATEGORIES } from '../src/data/initialData';
-import { Post, Category } from '../src/types';
-import { renderSsrRoute } from '../src/services/ssrRenderer';
-import { normalizePostSlug } from '../src/utils/sitemapGenerator';
+import { getSharedFirestore } from '../lib/firebaseConfig';
+import { INITIAL_CATEGORIES } from '../data/initialData';
+import type { Post, Category } from '../types';
+import { renderSsrRoute } from '../services/ssrRenderer';
+import { normalizePostSlug } from '../utils/sitemapGenerator';
 
 const CACHE_TTL_MS = 60_000; // 60s warm instance cache; missing slugs trigger an immediate live lookup
 
@@ -111,9 +111,8 @@ function resolveRequestPath(req: any): string {
 
 /**
  * Vercel Serverless Dynamic SSR Renderer for MP Exam Update.
- * Serves live published Firestore posts (including newly published Muse AI posts) immediately
- * with zero manual redeployment, accurate HTTP 200/301/404 status codes, self-referencing
- * www canonical URLs, X-Robots-Tag headers, JSON-LD, and crawlable semantic HTML.
+ * Bundled to api/render.js via scripts/build-api.ts so Node ESM has zero relative
+ * src/* module resolution issues at runtime.
  */
 export default async function handler(req: any, res: any) {
   try {

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build && tsx scripts/build-sitemap.ts && tsx scripts/prerender.ts",
+    "build": "vite build && tsx scripts/build-sitemap.ts && tsx scripts/prerender.ts && tsx scripts/build-api.ts",
+    "build:api": "tsx scripts/build-api.ts",
     "build:sitemap": "tsx scripts/build-sitemap.ts",
     "prerender": "tsx scripts/prerender.ts",
     "firebase:init": "tsx scripts/init-firebase.ts",
