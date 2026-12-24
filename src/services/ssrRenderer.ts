@@ -374,7 +374,7 @@ function buildSharedShell(innerMainHtml: string, canonicalCategories: Category[]
             <a href="/about" class="hover:text-white">हमारे बारे में</a>
             <a href="/contact" class="hover:text-white">संपर्क करें</a>
             <a href="/privacy-policy" class="hover:text-white">गोपनीयता नीति</a>
-            <a href="/terms-and-conditions" class="hover:text-white">नियम एवं शर्तें</a>
+            <a href="/terms" class="hover:text-white">Terms</a>
             <a href="/disclaimer" class="hover:text-white">अस्वीकरण</a>
             <a href="/advertisement" class="hover:text-white">विज्ञापन नीति</a>
             <a href="/sitemap" class="hover:text-white">HTML साइटमैप</a>
@@ -598,6 +598,37 @@ const STATIC_PAGE_META: Record<
       <h2 class="text-lg font-bold text-slate-900">3. स्थानीय ब्राउज़र स्टोरेज</h2>
       <p class="text-slate-700 text-sm leading-relaxed">
         आपके द्वारा सहेजी गई नौकरियां (Bookmarks) और कुकी प्राथमिकताएं केवल आपके अपने ब्राउज़र के Local Storage में रहती हैं।
+      </p>
+    `
+  },
+  terms: {
+    title: 'नियम व शर्तें (Terms & Conditions) | MP Exam Update',
+    description:
+      'MP Exam Update के उपयोग की शर्तें, जानकारी की सीमा (आधिकारिक नोटिफिकेशन ही अंतिम), PYQ व तृतीय-पक्ष लिंक की ज़िम्मेदारी और बदलाव के अधिकार।',
+    schemaType: 'WebPage',
+    heading: 'नियम व शर्तें (Terms & Conditions)',
+    bodyHtml: `
+      <p class="text-slate-700 text-sm leading-relaxed">
+        <strong>MP Exam Update (mpexamupdates.in)</strong> का उपयोग करके आप नीचे दी गई शर्तों से सहमत होते हैं। ये शर्तें वेबसाइट पर उपलब्ध सभी पृष्ठों, भर्ती अपडेट्स, परीक्षा कैलेंडर और अध्ययन सामग्री पर लागू होती हैं।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">1. वेबसाइट का उपयोग</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        यह पोर्टल प्रतियोगी परीक्षाओं की तैयारी करने वाले अभ्यर्थियों के लिए सामान्य सूचना एवं मार्गदर्शन हेतु संचालित है। आप इसका उपयोग केवल वैध और व्यक्तिगत जानकारी प्राप्त करने के लिए कर सकते हैं। बिना अनुमति के सामग्री की कॉपी, स्क्रैपिंग या व्यावसायिक उपयोग वर्जित है।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">2. जानकारी की सीमा (आधिकारिक नोटिफिकेशन ही अंतिम सत्य)</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        हम सभी जानकारियों को सटीक और समय पर देने का प्रयास करते हैं, किंतु किसी भी त्रुटि या विभागीय बदलाव की स्थिति में संबंधित आयोग/विभाग की आधिकारिक वेबसाइट पर प्रकाशित मूल नोटिफिकेशन ही अंतिम और मान्य होगा। आवेदन या शुल्क भुगतान से पूर्व आधिकारिक विज्ञप्ति अवश्य जांचें।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">3. PYQ एवं तृतीय-पक्ष लिंक की ज़िम्मेदारी</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        पिछले वर्ष के प्रश्न पत्र (PYQ), सिलेबस संदर्भ और बाहरी वेबसाइटों के लिंक केवल सहायता हेतु दिए जाते हैं। तृतीय-पक्ष वेबसाइटों की सामग्री, उपलब्धता, सुरक्षा या गोपनीयता नीति के लिए MP Exam Update उत्तरदायी नहीं है।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">4. बदलाव का अधिकार</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        MP Exam Update को समय-समय पर इन शर्तों या वेबसाइट की सामग्री में बिना पूर्व सूचना के परिवर्तन करने का अधिकार है। नई शर्तें इस पृष्ठ पर प्रकाशित होने के साथ लागू मानी जाएंगी।
+      </p>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        किसी प्रश्न या सामग्री सुधार अनुरोध के लिए <a href="/contact" class="text-blue-700 underline">संपर्क पृष्ठ</a> का उपयोग करें। अंतिम अद्यतन: दिसंबर 2026।
       </p>
     `
   },

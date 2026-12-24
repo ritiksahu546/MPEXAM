@@ -372,7 +372,7 @@ export default function App() {
       } else if (clean.toLowerCase() === 'admin' || clean.toLowerCase().startsWith('admin/')) {
         const sub = clean.length > 5 ? clean.slice(5) : '';
         routerNavigate(`/admin${sub}`, { replace: true });
-      } else if (['jobs', 'admit-cards', 'results', 'answer-keys', 'categories', 'about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap', 'search'].includes(clean.split('?')[0].toLowerCase())) {
+      } else if (['jobs', 'admit-cards', 'results', 'answer-keys', 'categories', 'about', 'contact', 'privacy-policy', 'terms', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap', 'search'].includes(clean.split('?')[0].toLowerCase())) {
         routerNavigate(`/${clean}`, { replace: true });
       } else if (clean === 'home' || clean === '') {
         routerNavigate('/', { replace: true });
@@ -564,7 +564,7 @@ export default function App() {
     }
 
     // Wait for Firestore data load on dynamic views so SEOHead updates document.title accurately
-    const isStaticRoute = ['about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute);
+    const isStaticRoute = ['about', 'contact', 'privacy-policy', 'terms', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute);
     if (isLoading && !isStaticRoute) {
       return;
     }
@@ -844,7 +844,7 @@ export default function App() {
     }
 
     // 2b. Static / Legal Pages do not require Firestore posts to render immediately (improves LCP/CWV)
-    if (['about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute)) {
+    if (['about', 'contact', 'privacy-policy', 'terms', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute)) {
       return (
         <StaticPageView
           pageType={currentRoute as any}
@@ -1155,7 +1155,7 @@ export default function App() {
     }
 
     // 9. Static / Legal Pages (Requirement #22)
-    if (['about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute)) {
+    if (['about', 'contact', 'privacy-policy', 'terms', 'terms-and-conditions', 'disclaimer', 'advertisement'].includes(currentRoute)) {
       return (
         <StaticPageView
           pageType={currentRoute as any}

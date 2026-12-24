@@ -368,7 +368,8 @@ export function generateSitemapXml(
       : []),
     { loc: `${normalizedBaseUrl}/categories`, lastmod: latestGlobalPostDate, changefreq: 'weekly', priority: '0.8' },
     { loc: `${normalizedBaseUrl}/about`, lastmod: '2026-11-26', changefreq: 'monthly', priority: '0.6' },
-    { loc: `${normalizedBaseUrl}/contact`, lastmod: '2026-03-01', changefreq: 'monthly', priority: '0.6' }
+    { loc: `${normalizedBaseUrl}/contact`, lastmod: '2026-03-01', changefreq: 'monthly', priority: '0.6' },
+    { loc: `${normalizedBaseUrl}/terms`, lastmod: '2026-12-24', changefreq: 'monthly', priority: '0.6' }
   ];
 
   for (const page of staticPages) {

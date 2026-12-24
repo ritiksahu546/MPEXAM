@@ -7,7 +7,7 @@ import { DEFAULT_BASE_URL } from '../../utils/sitemapGenerator';
 import { ShieldCheck, Mail, Send, MessageCircle, Phone, AlertTriangle, FileText, Sparkles, Building } from 'lucide-react';
 
 interface Props {
-  pageType: 'about' | 'contact' | 'privacy-policy' | 'terms-and-conditions' | 'disclaimer' | 'advertisement';
+  pageType: 'about' | 'contact' | 'privacy-policy' | 'terms' | 'terms-and-conditions' | 'disclaimer' | 'advertisement';
   settings: SiteSettings;
   onNavigate: (route: string) => void;
 }
@@ -214,6 +214,66 @@ export const StaticPageView: React.FC<Props> = ({ pageType, settings, onNavigate
         </div>
       )
     },
+    terms: {
+      title: 'नियम व शर्तें (Terms & Conditions)',
+      subtitle: 'MP Exam Update के उपयोग, जानकारी की सीमा और नीतियों से जुड़ी शर्तें',
+      content: (
+        <div className="space-y-5 text-slate-800 text-sm leading-relaxed">
+          <p>
+            <strong>MP Exam Update (mpexamupdates.in)</strong> का उपयोग करके आप नीचे दी गई शर्तों को स्वीकार करते हैं। यदि आप इन शर्तों से सहमत नहीं हैं, तो कृपया इस वेबसाइट का उपयोग न करें। ये शर्तें वेबसाइट पर उपलब्ध सभी पेज, भर्ती अपडेट्स, परीक्षा कैलेंडर और अध्ययन सामग्री पर लागू होती हैं।
+          </p>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">1. वेबसाइट का उपयोग</h2>
+            <p className="text-xs sm:text-sm text-slate-700">
+              यह पोर्टल मध्य प्रदेश और देश की विभिन्न प्रतियोगी परीक्षाओं की तैयारी करने वाले अभ्यर्थियों के लिए सामान्य सूचना के उद्देश्य से संचालित किया जाता है। आप इस वेबसाइट का उपयोग केवल वैध और व्यक्तिगत अध्ययन या जानकारी प्राप्त करने के लिए कर सकते हैं। वेबसाइट की सामग्री को बिना लिखित अनुमति के कॉपी, पुनः प्रकाशित, स्वचालित रूप से स्क्रैप या व्यावसायिक रूप से बेचना वर्जित है। किसी भी प्रकार का स्पैम, भ्रामक गतिविधि या वेबसाइट की तकनीकी कार्यप्रणाली को बाधित करने का प्रयास स्वीकार्य नहीं है।
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">2. जानकारी की सीमा (आधिकारिक नोटिफिकेशन ही अंतिम सत्य)</h2>
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm font-semibold">
+              आवेदन करने, शुल्क जमा करने या परीक्षा में शामिल होने से पहले संबंधित आयोग/विभाग की आधिकारिक वेबसाइट और मूल अधिसूचना (Official Notification) की पुष्टि करना पूरी तरह आवश्यक है।
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700">
+              हम हर भर्ती, प्रवेश पत्र, परीक्षा परिणाम, उत्तर कुंजी और परीक्षा तिथि को सटीक एवं समय पर प्रस्तुत करने का पूरा प्रयास करते हैं। फिर भी किसी मुद्रण त्रुटि, अचानक हुए विभागीय बदलाव या अपूर्ण जानकारी के कारण यदि कोई अंतर पाया जाता है, तो संबंधित सरकारी विभाग या परीक्षा मंडल का आधिकारिक नोटिफिकेशन ही अंतिम और मान्य माना जाएगा। MP Exam Update किसी भी सरकारी संस्था का प्रतिनिधि नहीं है और न ही किसी चयन की गारंटी देता है।
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">3. पिछले वर्ष के पेपर (PYQ) और तृतीय-पक्ष लिंक की ज़िम्मेदारी</h2>
+            <p className="text-xs sm:text-sm text-slate-700">
+              वेबसाइट पर साझा किए गए पिछले वर्ष के प्रश्न पत्र (PYQ), सिलेबस संदर्भ, परीक्षा पैटर्न और अभ्यास संसाधन केवल विद्यार्थियों की सहायता व मार्गदर्शन के लिए हैं। कई पोस्ट में आधिकारिक पोर्टल, डाउनलोड पीडीएफ या अन्य उपयोगी तृतीय-पक्ष वेबसाइटों के बाहरी लिंक दिए जाते हैं। इन बाहरी वेबसाइटों की उपलब्धता, सामग्री, गोपनीयता नीति, सुरक्षा या किसी तकनीकी बदलाव पर हमारा कोई नियंत्रण नहीं है। किसी भी बाहरी लिंक पर जाने या कोई फ़ाइल डाउनलोड करने का निर्णय उपयोगकर्ता अपने विवेक और ज़िम्मेदारी पर लेता है।
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">4. बदलाव का अधिकार</h2>
+            <p className="text-xs sm:text-sm text-slate-700">
+              MP Exam Update को समय-समय पर इन नियमों व शर्तों, वेबसाइट की किसी भी सेवा, सामग्री या नीति में बिना पूर्व सूचना के संशोधन, अद्यतन या बदलाव करने का पूरा अधिकार सुरक्षित है। संशोधित शर्तें इसी पेज पर प्रकाशित होने के साथ ही प्रभावी मानी जाएंगी। इसलिए उपयोगकर्ताओं को सलाह दी जाती है कि वे समय-समय पर इस पेज को देखते रहें।
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">5. संपर्क एवं सामग्री संशोधन अनुरोध</h2>
+            <p className="text-xs sm:text-sm text-slate-700">
+              यदि आपको इन शर्तों के संबंध में कोई प्रश्न हो या किसी पोस्ट में सुधार अथवा अधिकार-धारक होने के नाते सामग्री हटाने का अनुरोध करना हो, तो कृपया हमारे{' '}
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="text-blue-700 font-bold underline cursor-pointer"
+              >
+                संपर्क पृष्ठ
+              </button>{' '}
+              या <strong>{settings.contactEmail}</strong> पर ईमेल करें।
+            </p>
+            <p className="text-[11px] text-slate-500 pt-1">
+              अंतिम अद्यतन: दिसंबर 2026
+            </p>
+          </section>
+        </div>
+      )
+    },
     'terms-and-conditions': {
       title: 'नियम एवं शर्तें (Terms and Conditions)',
       subtitle: 'वेबसाइट उपयोग की वैधानिक शर्तें एवं नियम',
@@ -296,6 +356,11 @@ export const StaticPageView: React.FC<Props> = ({ pageType, settings, onNavigate
       title: 'गोपनीयता नीति (Privacy Policy) - MP Exam Update',
       description: 'MP Exam Update पोर्टल की गोपनीयता नीति। जानें कि हम उपयोगकर्ता की निजता, कुकीज़ और डेटा सुरक्षा का किस प्रकार सम्मान व संरक्षण करते हैं।',
       canonicalUrl: `${DEFAULT_BASE_URL}/privacy-policy`
+    },
+    terms: {
+      title: 'नियम व शर्तें (Terms & Conditions) - MP Exam Update',
+      description: 'MP Exam Update के उपयोग की शर्तें, जानकारी की सीमा (आधिकारिक नोटिफिकेशन ही अंतिम), PYQ व तृतीय-पक्ष लिंक की ज़िम्मेदारी और बदलाव के अधिकार।',
+      canonicalUrl: `${DEFAULT_BASE_URL}/terms`
     },
     'terms-and-conditions': {
       title: 'नियम एवं शर्तें (Terms & Conditions) - MP Exam Update',

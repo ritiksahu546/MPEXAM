@@ -621,7 +621,7 @@ export function getPageCategory(pathname: string): string {
   if (clean === 'categories') return 'categories_hub';
   if (clean === 'search') return 'search';
   if (clean === 'saved-jobs') return 'saved_jobs';
-  if (['about', 'contact', 'privacy-policy', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap'].includes(clean)) {
+  if (['about', 'contact', 'privacy-policy', 'terms', 'terms-and-conditions', 'disclaimer', 'advertisement', 'sitemap'].includes(clean)) {
     return 'static_page';
   }
   return 'other';

@@ -251,8 +251,8 @@ export const Footer: React.FC<Props> = ({
                 </a>
               </li>
               <li>
-                <a href="/terms-and-conditions" onClick={(e) => { e.preventDefault(); onNavigate('terms-and-conditions'); }} className="hover:text-white py-1 inline-block">
-                  नियम व शर्तें (Terms)
+                <a href="/terms" onClick={(e) => { e.preventDefault(); onNavigate('terms'); }} className="hover:text-white py-1 inline-block">
+                  Terms (नियम व शर्तें)
                 </a>
               </li>
               <li>
