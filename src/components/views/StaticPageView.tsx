@@ -228,6 +228,14 @@ export const StaticPageView: React.FC<Props> = ({ pageType, settings, onNavigate
             <li>हमारी वेबसाइट से किसी भी सामग्री को व्यावसायिक लाभ हेतु अनधिकृत रूप से कॉपी या स्क्रैप करना कानूनी अपराध है।</li>
             <li>वेबसाइट पर दिए गए बाहरी लिंक तीसरे पक्ष के हैं; उन पर उपलब्ध सामग्री या सुरक्षा के लिए MP Exam Update उत्तरदायी नहीं है।</li>
           </ul>
+          <h4 className="font-bold text-slate-900 pt-2">कॉपीराइट एवं सामग्री हटाने का अनुरोध (Copyright / DMCA Policy)</h4>
+          <p className="text-xs sm:text-sm text-slate-700">
+            MP Exam Update बौद्धिक संपदा अधिकारों का पूर्ण सम्मान करता है। यदि किसी प्रकाशक, आयोग या अधिकार धारक को लगता है कि इस पोर्टल पर प्रकाशित किसी लिंक, सारांश या संदर्भ से उनके कॉपीराइट का उल्लंघन हुआ है, तो कृपया{' '}
+            <button type="button" onClick={() => onNavigate('contact')} className="text-blue-700 font-bold underline cursor-pointer">
+              संपर्क पृष्ठ
+            </button>{' '}
+            अथवा <strong>{settings.contactEmail}</strong> पर संबंधित URL और स्वामित्व विवरण भेजें। सत्यापन के पश्चात सामग्री को शीघ्र संशोधित या हटा दिया जाएगा।
+          </p>
         </div>
       )
     },

@@ -104,6 +104,8 @@ export const JobsListView: React.FC<Props> = ({
   });
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isFiltersOpen, setIsFiltersOpen] = useState<boolean>(false);
+  const [pyqExamFilter, setPyqExamFilter] = useState<string>('all');
+  const [pyqYearFilter, setPyqYearFilter] = useState<string>('all');
 
   // Sync state when route props or URL query params change
   useEffect(() => {
@@ -126,6 +128,8 @@ export const JobsListView: React.FC<Props> = ({
     } else {
       setSortBy('latest');
     }
+    setPyqExamFilter('all');
+    setPyqYearFilter('all');
     setCurrentPage(1);
   }, [initialCategorySlug, initialPostType, initialTag, initialScope, location.search]);
 
@@ -238,6 +242,26 @@ export const JobsListView: React.FC<Props> = ({
         if (!tagMatches) return false;
       }
 
+      // PYQ library quick filters (exam group + extracted year)
+      if (selectedCategory === 'previous-papers') {
+        const hay = `${post.slug || ''} ${post.title || ''} ${post.titleHindi || ''} ${post.organization || ''}`.toLowerCase();
+        if (pyqExamFilter !== 'all') {
+          if (pyqExamFilter === 'mppsc' && !/mppsc/.test(hay)) return false;
+          if (pyqExamFilter === 'mpesb' && !/mpesb|vyapam|group[\s-]*[2345]/.test(hay)) return false;
+          if (pyqExamFilter === 'mp-police' && !/mp[\s-]*police|constable|subedar|पुलिस/.test(hay)) return false;
+          if (pyqExamFilter === 'mptet' && !/mptet|varg[\s-]*[123]|शिक्षक/.test(hay)) return false;
+          if (pyqExamFilter === 'ctet' && !/ctet|ugc[\s-]*net/.test(hay)) return false;
+          if (pyqExamFilter === 'patwari' && !/patwari|पटवारी/.test(hay)) return false;
+          if (pyqExamFilter === 'ssc' && !/\bssc\b/.test(hay)) return false;
+          if (pyqExamFilter === 'railway' && !/\brrb\b|railway|ntpc|alp/.test(hay)) return false;
+          if (pyqExamFilter === 'banking' && !/\bibps\b|\bsbi\b|\brbi\b|bank/.test(hay)) return false;
+          if (pyqExamFilter === 'upsc' && !/\bupsc\b|nda|cds|cse/.test(hay)) return false;
+        }
+        if (pyqYearFilter !== 'all') {
+          if (!hay.includes(pyqYearFilter)) return false;
+        }
+      }
+
       // Relevance-aware keyword search (exact/word-boundary matching prevents false hits like "NDA" -> "Calendar")
       if (debouncedSearch.trim() !== '') {
         if (scorePostSearchMatch(post, debouncedSearch) <= 0) return false;
@@ -254,6 +278,8 @@ export const JobsListView: React.FC<Props> = ({
     selectedStatus,
     selectedDeadline,
     selectedTag,
+    pyqExamFilter,
+    pyqYearFilter,
     debouncedSearch,
     activeCategoryObj
   ]);
@@ -408,21 +434,46 @@ export const JobsListView: React.FC<Props> = ({
     : '';
 
   const isSearchPage = canonicalPath === 'search';
-  const effectiveHeading = activeCategoryObj
-    ? activeCategoryObj.nameHindi
-    : isSearchPage
-      ? debouncedSearch.trim()
-        ? `खोज परिणाम: "${debouncedSearch.trim()}"`
-        : 'समस्त सरकारी नौकरियां एवं खोज'
-      : pageTitle;
+  const isMpesbHub = activeCategoryCanonicalSlug === 'mpesb';
+  const isPyqHub = activeCategoryCanonicalSlug === 'previous-papers';
 
-  const seoTitle = activeCategoryObj
-    ? `${activeCategoryLabel} भर्ती एवं परीक्षा अपडेट`
-    : effectiveHeading;
+  const availablePyqYears = useMemo(() => {
+    if (!isPyqHub) return [] as string[];
+    const years = new Set<string>();
+    for (const p of posts) {
+      if (p.postType !== 'previous_paper') continue;
+      const text = `${p.title || ''} ${p.titleHindi || ''} ${p.slug || ''}`;
+      const matches = text.match(/\b(201[5-9]|202[0-7])\b/g);
+      if (matches) matches.forEach(y => years.add(y));
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [isPyqHub, posts]);
 
-  const seoDescription = activeCategoryObj
-    ? `${activeCategoryObj.description || activeCategoryObj.nameHindi}। ${activeCategoryLabel} की नवीनतम भर्ती विज्ञप्ति, ऑनलाइन आवेदन, पात्रता, एडमिट कार्ड और परिणाम।`
-    : `${effectiveHeading} - मध्य प्रदेश एवं केंद्र सरकार की भर्ती, प्रवेश पत्र, रिजल्ट व उत्तर कुंजी सूची।`;
+  const effectiveHeading = isMpesbHub
+    ? 'MP Vyapam (MPESB) 2027 — भर्ती, परीक्षा कैलेंडर, एडमिट कार्ड एवं पुराने पेपर'
+    : activeCategoryObj
+      ? activeCategoryObj.nameHindi
+      : isSearchPage
+        ? debouncedSearch.trim()
+          ? `खोज परिणाम: "${debouncedSearch.trim()}"`
+          : 'समस्त सरकारी नौकरियां एवं खोज'
+        : pageTitle;
+
+  const seoTitle = isMpesbHub
+    ? 'MP Vyapam (MPESB) 2027 — Latest Vacancy, Admit Card, Results & Old Papers'
+    : isPyqHub
+      ? 'पिछले वर्ष के प्रश्न पत्र (Previous Year Papers) — MPPSC, MPESB, MP Police, CTET, SSC'
+      : activeCategoryObj
+        ? `${activeCategoryLabel} भर्ती एवं परीक्षा अपडेट`
+        : effectiveHeading;
+
+  const seoDescription = isMpesbHub
+    ? 'MP Vyapam (MPESB) 2027 की नवीनतम भर्ती, परीक्षा कैलेंडर 2027, एडमिट कार्ड, परीक्षा परिणाम, उत्तर कुंजी और पुराने प्रश्न पत्र। स्वतंत्र शैक्षणिक सूचना पोर्टल।'
+    : isPyqHub
+      ? 'MPPSC, MPESB (व्यापम), MP Police, MPTET, CTET, SSC, Railway, Banking और UPSC के पिछले वर्ष के प्रश्न पत्र एवं परीक्षा पैटर्न एक ही स्थान पर।'
+      : activeCategoryObj
+        ? `${activeCategoryObj.description || activeCategoryObj.nameHindi}। ${activeCategoryLabel} की नवीनतम भर्ती विज्ञप्ति, ऑनलाइन आवेदन, पात्रता, एडमिट कार्ड और परिणाम।`
+        : `${effectiveHeading} - मध्य प्रदेश एवं केंद्र सरकार की भर्ती, प्रवेश पत्र, रिजल्ट व उत्तर कुंजी सूची।`;
 
   const isCategoriesHub = canonicalPath === 'categories';
   const resultCountLabel = `${filteredPosts.length} ${filteredPosts.length === 1 ? 'result' : 'results'}`;
@@ -516,10 +567,110 @@ export const JobsListView: React.FC<Props> = ({
           </span>
         </div>
         <p className="text-sm text-slate-600 max-w-[70ch]">
-          {pageSubtitle ||
-            activeCategoryObj?.description ||
-            'मध्य प्रदेश एवं केंद्र सरकार के विभागों की नवीनतम भर्तियों, एडमिट कार्ड और परीक्षा परिणामों की सूची।'}
+          {isMpesbHub
+            ? 'MP Vyapam (MPESB) 2027 की नवीनतम भर्ती सूचनाएं, परीक्षा कैलेंडर 2027, प्रवेश पत्र, परिणाम, उत्तर कुंजी एवं पुराने प्रश्न पत्र एक ही स्थान पर।'
+            : pageSubtitle ||
+              activeCategoryObj?.description ||
+              'मध्य प्रदेश एवं केंद्र सरकार के विभागों की नवीनतम भर्तियों, एडमिट कार्ड और परीक्षा परिणामों की सूची।'}
         </p>
+
+        {isMpesbHub && (
+          <div className="pt-2 space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/category/exam-calendar"
+                onClick={(e) => { e.preventDefault(); onNavigate('category/exam-calendar'); }}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#0f2b5b] text-[#0f2b5b] hover:text-white text-xs font-bold border border-slate-200 transition-colors"
+              >
+                MPESB परीक्षा कैलेंडर 2027
+              </a>
+              <a
+                href="/category/previous-papers"
+                onClick={(e) => { e.preventDefault(); onNavigate('category/previous-papers'); }}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#0f2b5b] text-[#0f2b5b] hover:text-white text-xs font-bold border border-slate-200 transition-colors"
+              >
+                पुराने प्रश्न पत्र (Old Papers)
+              </a>
+              <a
+                href="/admit-cards"
+                onClick={(e) => { e.preventDefault(); onNavigate('admit-cards'); }}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#0f2b5b] text-[#0f2b5b] hover:text-white text-xs font-bold border border-slate-200 transition-colors"
+              >
+                एडमिट कार्ड
+              </a>
+              <a
+                href="/results"
+                onClick={(e) => { e.preventDefault(); onNavigate('results'); }}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#0f2b5b] text-[#0f2b5b] hover:text-white text-xs font-bold border border-slate-200 transition-colors"
+              >
+                परीक्षा परिणाम
+              </a>
+            </div>
+            <p className="text-xs text-slate-600">
+              नोट: mpexamupdates.in किसी सरकारी विभाग या MPESB की आधिकारिक वेबसाइट नहीं है। मूल नियमपुस्तिका हेतु आधिकारिक पोर्टल{' '}
+              <a href="https://esb.mp.gov.in" target="_blank" rel="noopener noreferrer" className="text-[#0f2b5b] font-semibold underline">
+                esb.mp.gov.in
+              </a>{' '}
+              देखें।
+            </p>
+          </div>
+        )}
+
+        {isPyqHub && (
+          <div className="pt-2 space-y-2.5 border-t border-slate-100 mt-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { key: 'all', label: 'सभी परीक्षाएं' },
+                { key: 'mppsc', label: 'MPPSC' },
+                { key: 'mpesb', label: 'MPESB / व्यापम' },
+                { key: 'mp-police', label: 'MP Police' },
+                { key: 'mptet', label: 'MPTET' },
+                { key: 'patwari', label: 'MP Patwari' },
+                { key: 'ctet', label: 'CTET / NET' },
+                { key: 'ssc', label: 'SSC' },
+                { key: 'railway', label: 'Railway (RRB)' },
+                { key: 'banking', label: 'Banking' },
+                { key: 'upsc', label: 'UPSC' }
+              ].map((exam) => (
+                <button
+                  key={exam.key}
+                  type="button"
+                  onClick={() => {
+                    setPyqExamFilter(exam.key);
+                    setCurrentPage(1);
+                    trackFilterClick('department', exam.key, exam.label, 'jobs_filter');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    pyqExamFilter === exam.key
+                      ? 'bg-[#0f2b5b] text-white'
+                      : 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                  }`}
+                >
+                  {exam.label}
+                </button>
+              ))}
+              {availablePyqYears.length > 0 && (
+                <select
+                  aria-label="Filter previous year papers by year"
+                  value={pyqYearFilter}
+                  onChange={(e) => {
+                    setPyqYearFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="ml-auto px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800"
+                >
+                  <option value="all">सभी वर्ष</option>
+                  {availablePyqYears.map(yr => (
+                    <option key={yr} value={yr}>{yr}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <p className="text-xs text-slate-600">
+              यह लाइब्रेरी अभ्यर्थियों के अभ्यास हेतु परीक्षा पैटर्न, पाठ्यक्रम और पिछले वर्ष के प्रश्न पत्रों का संकलित संदर्भ प्रदान करती है।
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Dedicated Categories Hub Directory Grid on /categories */}

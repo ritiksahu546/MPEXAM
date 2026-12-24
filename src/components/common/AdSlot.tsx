@@ -13,6 +13,9 @@ export const AdSlot: React.FC<Props> = ({
   className = '', 
   showAdminPlaceholder = false 
 }) => {
+  const rawCode = slot?.adCode || slot?.code || '';
+  const sanitizedHtml = useMemo(() => sanitizeAdCode(rawCode), [rawCode]);
+
   // If no slot configured or explicitly disabled, do not render
   if (!slot || slot.enabled === false || slot.isActive === false) {
     return null;
@@ -27,8 +30,6 @@ export const AdSlot: React.FC<Props> = ({
     return null;
   }
 
-  const rawCode = slot.adCode || slot.code || '';
-  const sanitizedHtml = useMemo(() => sanitizeAdCode(rawCode), [rawCode]);
   const minHeight = slot.minHeight || (slot.format === '300x250' ? 250 : 90);
 
   // If real, safe ad code exists, render it cleanly with CLS prevention and safe spacing from CTAs

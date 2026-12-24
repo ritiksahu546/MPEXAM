@@ -18,7 +18,8 @@ import {
   getDeadlineInfo,
   getPostTypeMeta,
   isValidExternalUrl,
-  isDistinctExternalUrl
+  isDistinctExternalUrl,
+  nonEmptyRealValue
 } from '../../utils/deadlineStatus';
 import {
   isEligibleJobPosting,
@@ -65,6 +66,8 @@ import {
   trackJobBookmark,
   trackCategoryClick,
   trackJobCardClick,
+  trackOmrWallahReferral,
+  trackTypingWallahReferral,
   JobActionLocation,
   isPdfUrl
 } from '../../utils/analytics';
@@ -120,6 +123,7 @@ export const JobDetailView: React.FC<Props> = ({
   const isAdmitCard = post.postType === 'admit_card';
   const isResult = post.postType === 'result';
   const isAnswerKey = post.postType === 'answer_key';
+  const isPyq = post.postType === 'previous_paper';
   const isJobOrAdmission = post.postType === 'job' || post.postType === 'admission';
   const isExamCalendarCategory =
     categorySlug === 'exam-calendar' ||
@@ -128,34 +132,27 @@ export const JobDetailView: React.FC<Props> = ({
     (post.categoryName || '').trim() === 'परीक्षा कैलेंडर' ||
     (post.categoryName || '').trim().toLowerCase() === 'exam calendar';
 
-  // Show salary ONLY when genuinely verified in post data (never show empty or placeholder labels)
-  const verifiedSalary = useMemo(() => {
-    const raw = (post.salary || '').trim();
-    if (!raw) return '';
-    const lower = raw.toLowerCase();
-    if (
-      [
-        '-',
-        '—',
-        '–',
-        'n/a',
-        'na',
-        'nil',
-        'none',
-        'tba',
-        'not disclosed',
-        'not specified',
-        'as per rules',
-        'as per notification'
-      ].includes(lower)
-    ) {
-      return '';
-    }
-    return raw;
-  }, [post.salary]);
+  // Filter placeholder strings ("लागू नहीं", "N/A", "-", etc.) and hide recruitment-only fields on PYQ pages
+  const realVacancy = isPyq ? '' : nonEmptyRealValue(post.vacancy);
+  const realQualification = nonEmptyRealValue(post.qualification);
+  const realAgeLimit = isPyq ? '' : nonEmptyRealValue(post.ageLimit);
+  const realAgeRelaxation = isPyq ? '' : nonEmptyRealValue(post.ageRelaxation);
+  const realApplicationFee = isPyq ? '' : nonEmptyRealValue(post.applicationFee);
+  const realStartDate = isPyq ? '' : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq ? '' : nonEmptyRealValue(post.applicationLastDate);
+  const realExamDate = nonEmptyRealValue(post.examDate);
+  const realHowToApply = isPyq ? '' : nonEmptyRealValue(post.howToApply);
+  const realLocation = isPyq ? '' : nonEmptyRealValue(post.location);
 
-  // Strictly validate every CTA URL so it can NEVER link back to the current page
-  const validApplyLink = isDistinctExternalUrl(post.applyLink, post.slug) ? post.applyLink : undefined;
+  // Show salary ONLY when genuinely verified in post data (never on PYQs or placeholder labels)
+  const verifiedSalary = useMemo(() => {
+    if (isPyq) return '';
+    return nonEmptyRealValue(post.salary);
+  }, [isPyq, post.salary]);
+
+  // Strictly validate every CTA URL so it can NEVER link back to the current page (hide applyLink on PYQs)
+  const validApplyLink =
+    !isPyq && isDistinctExternalUrl(post.applyLink, post.slug) ? post.applyLink : undefined;
   const rawNotificationUrl = post.notificationPdf || post.notificationLink;
   const validNotificationUrl = isDistinctExternalUrl(rawNotificationUrl, post.slug)
     ? rawNotificationUrl
@@ -331,62 +328,86 @@ export const JobDetailView: React.FC<Props> = ({
       ? allPosts[currentPostIndex + 1]
       : null;
 
-  // Authoritative Important Dates rows (context-aware labels for Answer Keys vs Jobs vs Admit Cards)
+  // Authoritative Important Dates rows (context-aware labels for Answer Keys vs Jobs vs Admit Cards vs PYQs)
   const importantDateRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; highlight?: boolean }> = [];
+    if (isPyq) {
+      if (realExamDate) {
+        rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: realExamDate });
+      }
+      return rows;
+    }
     if (isAnswerKey) {
-      if (post.examDate) {
-        rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: post.examDate });
+      if (realExamDate) {
+        rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: realExamDate });
       }
-      if (post.applicationStartDate) {
-        rows.push({ label: 'आपत्ति प्रारंभ तिथि (Objection Start)', value: post.applicationStartDate });
+      if (realStartDate) {
+        rows.push({ label: 'आपत्ति प्रारंभ तिथि (Objection Start)', value: realStartDate });
       }
-      if (post.applicationLastDate) {
+      if (realLastDate) {
         rows.push({
           label: 'आपत्ति अंतिम तिथि (Objection Last Date)',
-          value: `${post.applicationLastDate}${isExpired ? ' (समाप्त)' : ''}`,
+          value: `${realLastDate}${isExpired ? ' (समाप्त)' : ''}`,
           highlight: !isExpired
         });
       }
       return rows;
     }
 
-    if (!isAdmitCard && post.applicationStartDate) {
-      rows.push({ label: 'आवेदन प्रारंभ', value: post.applicationStartDate });
+    if (!isAdmitCard && realStartDate) {
+      rows.push({ label: 'आवेदन प्रारंभ', value: realStartDate });
     }
-    if (!isAdmitCard && post.applicationLastDate) {
+    if (!isAdmitCard && realLastDate) {
       rows.push({
         label: 'अंतिम तिथि',
-        value: `${post.applicationLastDate}${isExpired ? ' (समाप्त)' : ''}`,
+        value: `${realLastDate}${isExpired ? ' (समाप्त)' : ''}`,
         highlight: !isExpired
       });
     }
-    if (post.examDate) {
-      rows.push({ label: 'परीक्षा तिथि', value: post.examDate, highlight: isAdmitCard });
+    if (realExamDate) {
+      rows.push({ label: 'परीक्षा तिथि', value: realExamDate, highlight: isAdmitCard });
     }
     return rows;
-  }, [isAdmitCard, isAnswerKey, post.applicationStartDate, post.applicationLastDate, post.examDate, isExpired]);
+  }, [isPyq, isAdmitCard, isAnswerKey, realStartDate, realLastDate, realExamDate, isExpired]);
 
   // Show dedicated Important Dates table only when it won't duplicate a single Admit Card Exam Date already in Quick Summary
   const showImportantDatesTable = isAdmitCard
     ? importantDateRows.length > 1
     : importantDateRows.length > 0;
 
-  // Clean 2-column label/value Quick Summary grid (real category always populated; salary shown ONLY if verified)
+  // Clean 2-column label/value Quick Summary grid (real category always populated; placeholders & PYQ recruitment fields hidden)
   const quickSummaryRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; accent?: boolean }> = [];
     if (post.organization) rows.push({ label: 'विभाग / बोर्ड', value: post.organization });
     rows.push({ label: 'श्रेणी', value: categoryDisplayName });
-    if (isAdmitCard && post.examDate && !showImportantDatesTable) {
-      rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: post.examDate, accent: true });
+    if (isPyq) {
+      rows.push({ label: 'सामग्री प्रकार', value: 'पिछले वर्ष का प्रश्न पत्र (PYQ)', accent: true });
+      if (realExamDate) rows.push({ label: 'परीक्षा तिथि', value: realExamDate });
+      if (realQualification) rows.push({ label: 'परीक्षा स्तर / योग्यता', value: realQualification });
+      return rows;
     }
-    if (post.vacancy) rows.push({ label: 'कुल पद', value: post.vacancy, accent: true });
-    if (post.qualification) rows.push({ label: 'योग्यता', value: post.qualification });
-    if (post.ageLimit) rows.push({ label: 'आयु सीमा', value: post.ageLimit });
+    if (isAdmitCard && realExamDate && !showImportantDatesTable) {
+      rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: realExamDate, accent: true });
+    }
+    if (realVacancy) rows.push({ label: 'कुल पद', value: realVacancy, accent: true });
+    if (realQualification) rows.push({ label: 'योग्यता', value: realQualification });
+    if (realAgeLimit) rows.push({ label: 'आयु सीमा', value: realAgeLimit });
     if (verifiedSalary) rows.push({ label: 'वेतनमान', value: verifiedSalary });
-    if (post.location) rows.push({ label: 'कार्य स्थल', value: post.location });
+    if (realLocation) rows.push({ label: 'कार्य स्थल', value: realLocation });
     return rows;
-  }, [post, categoryDisplayName, isAdmitCard, showImportantDatesTable, verifiedSalary]);
+  }, [
+    post.organization,
+    categoryDisplayName,
+    isPyq,
+    isAdmitCard,
+    realExamDate,
+    showImportantDatesTable,
+    realVacancy,
+    realQualification,
+    realAgeLimit,
+    verifiedSalary,
+    realLocation
+  ]);
 
   const hasAnyLinks = Boolean(
     validApplyLink ||
@@ -397,37 +418,68 @@ export const JobDetailView: React.FC<Props> = ({
       validOfficialWebsite
   );
 
-  const hasAgeInfo = Boolean((post.ageLimit || '').trim() || (post.ageRelaxation || '').trim());
-  const showHowToApplySection = Boolean((post.howToApply || '').trim()) && !isAnswerKey && !isResult;
+  const hasAgeInfo = Boolean(realAgeLimit || realAgeRelaxation);
+  const showHowToApplySection = Boolean(realHowToApply) && !isAnswerKey && !isResult && !isPyq;
 
   // Build Table of Contents dynamically from real populated sections
   const tocItems = useMemo(() => {
     const list: Array<{ id: string; label: string }> = [];
     if (showImportantDatesTable) list.push({ id: 'dates-heading', label: 'महत्वपूर्ण तिथियां' });
-    if (post.applicationFee) list.push({ id: 'fee-heading', label: 'आवेदन शुल्क' });
-    if (post.vacancy || post.qualification) list.push({ id: 'eligibility-heading', label: 'पद एवं पात्रता' });
+    if (realApplicationFee) list.push({ id: 'fee-heading', label: 'आवेदन शुल्क' });
+    if (realVacancy || realQualification) list.push({ id: 'eligibility-heading', label: isPyq ? 'परीक्षा स्तर एवं पात्रता' : 'पद एवं पात्रता' });
     if (hasAgeInfo || verifiedSalary) {
       list.push({
         id: 'age-salary-heading',
         label: hasAgeInfo && verifiedSalary ? 'आयु व वेतनमान' : hasAgeInfo ? 'आयु सीमा' : 'वेतनमान'
       });
     }
-    if (post.selectionProcess) list.push({ id: 'selection-heading', label: 'चयन प्रक्रिया' });
-    if (post.examPattern) list.push({ id: 'pattern-heading', label: 'परीक्षा पैटर्न' });
-    if (post.syllabus) list.push({ id: 'syllabus-heading', label: 'पाठ्यक्रम' });
-    if (post.documentsRequired) list.push({ id: 'documents-heading', label: 'आवश्यक दस्तावेज' });
+    if (!isPyq && nonEmptyRealValue(post.selectionProcess)) list.push({ id: 'selection-heading', label: 'चयन प्रक्रिया' });
+    if (nonEmptyRealValue(post.examPattern)) list.push({ id: 'pattern-heading', label: 'परीक्षा पैटर्न' });
+    if (nonEmptyRealValue(post.syllabus)) list.push({ id: 'syllabus-heading', label: 'पाठ्यक्रम' });
+    if (!isPyq && nonEmptyRealValue(post.documentsRequired)) list.push({ id: 'documents-heading', label: 'आवश्यक दस्तावेज' });
     if (post.content) list.push({ id: 'details-heading', label: 'विस्तृत जानकारी' });
     if (showHowToApplySection) list.push({ id: 'apply-instructions-heading', label: 'आवेदन प्रक्रिया' });
     if (hasAnyLinks) list.push({ id: 'important-links-heading', label: 'आधिकारिक लिंक' });
     if (post.faqs && post.faqs.length > 0) list.push({ id: 'faq-heading', label: 'FAQs' });
     return list;
-  }, [post, showImportantDatesTable, hasAnyLinks, hasAgeInfo, verifiedSalary, showHowToApplySection]);
+  }, [
+    post,
+    isPyq,
+    realApplicationFee,
+    realVacancy,
+    realQualification,
+    showImportantDatesTable,
+    hasAnyLinks,
+    hasAgeInfo,
+    verifiedSalary,
+    showHowToApplySection
+  ]);
 
   // Truly relevant related posts ranked by same postType, exam board/organization, category, and tags
   const sameCategoryRelated = useMemo(() => {
     const source = allPosts.length > 0 ? allPosts : relatedPosts;
     return getRelevantRelatedPosts(post, source, 4);
   }, [allPosts, relatedPosts, post]);
+
+  const isOmrRelevant = useMemo(() => {
+    const text = [
+      post.title,
+      post.titleHindi,
+      post.organization,
+      post.category,
+      post.examPattern,
+      ...(post.tags || [])
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return (
+      isPyq ||
+      /\b(omr|mppsc|mptet|ctet|upsc|nda|cds|police|constable|patwari|ssc|rrb|ntpc|alp|mpesb|vyapam)\b|प्रारंभिक|ओएमआर|लिखित परीक्षा|पुलिस|शिक्षक/.test(
+        text
+      )
+    ) && !isResult && !isAdmitCard;
+  }, [post, isPyq, isResult, isAdmitCard]);
 
   const isTypingRelevant = useMemo(() => {
     const text = [
@@ -448,6 +500,13 @@ export const JobDetailView: React.FC<Props> = ({
 
   // Unified solid high-contrast status badge
   const statusVisual = (() => {
+    if (isPyq) {
+      return {
+        cls: 'bg-[#0f2b5b] text-white',
+        icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+        label: 'प्रश्न पत्र (PYQ)'
+      };
+    }
     if (isAdmitCard) {
       return {
         cls: 'bg-[#0f2b5b] text-white',
@@ -524,9 +583,12 @@ export const JobDetailView: React.FC<Props> = ({
       <SEOHead
         title={(post.seoTitle || '').trim() || primaryTitle}
         description={
+          (post.metaDescription || '').trim() ||
           (post.seoDescription || '').trim() ||
           (post.excerpt || '').trim() ||
-          `${primaryTitle} - पात्रता, आयु सीमा, चयन प्रक्रिया, महत्वपूर्ण तिथियां, आवेदन शुल्क एवं आधिकारिक अधिसूचना।`
+          (isPyq
+            ? `${primaryTitle} - परीक्षा पैटर्न, पाठ्यक्रम, महत्वपूर्ण प्रश्न एवं आधिकारिक स्रोत लिंक।`
+            : `${primaryTitle} - पात्रता, आयु सीमा, चयन प्रक्रिया, महत्वपूर्ण तिथियां, आवेदन शुल्क एवं आधिकारिक अधिसूचना।`)
         }
         keywords={
           post.focusKeyword
@@ -691,6 +753,7 @@ export const JobDetailView: React.FC<Props> = ({
                   href={secondaryPdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-ga-tracked="true"
                   onClick={() =>
                     trackNotificationPdfClick(
                       post,
@@ -714,6 +777,16 @@ export const JobDetailView: React.FC<Props> = ({
               <XCircle className="w-4 h-4 text-slate-600 shrink-0 mt-1" aria-hidden="true" />
               <p className="max-w-[70ch]">
                 <strong>आवेदन प्रक्रिया समाप्त:</strong> ऑनलाइन आवेदन की अंतिम तिथि ({post.applicationLastDate}) समाप्त हो चुकी है। यह पृष्ठ संदर्भ एवं परीक्षा जानकारी के लिए उपलब्ध है।
+              </p>
+            </div>
+          )}
+
+          {/* PYQ Reference Disclosure Notice */}
+          {isPyq && (
+            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-sm text-slate-800 flex items-start gap-2.5">
+              <BookOpen className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-1" aria-hidden="true" />
+              <p className="max-w-[70ch]">
+                <strong>अध्ययन संदर्भ सूचना:</strong> यह पृष्ठ अभ्यर्थियों की तैयारी हेतु पिछले वर्ष के प्रश्न पत्र की संरचना, पाठ्यक्रम एवं परीक्षा पैटर्न प्रदान करता है। आधिकारिक प्रश्न पत्र व उत्तर कुंजी के लिए संबंधित आयोग/बोर्ड की आधिकारिक वेबसाइट देखें। हम किसी तृतीय-पक्ष कॉपीराइट सामग्री की अनधिकृत होस्टिंग नहीं करते।
               </p>
             </div>
           )}
@@ -845,7 +918,7 @@ export const JobDetailView: React.FC<Props> = ({
           )}
 
           {/* Section 2: Application Fee */}
-          {post.applicationFee && (
+          {realApplicationFee && (
             <section aria-labelledby="fee-heading" className="space-y-2">
               <h2 id="fee-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
@@ -855,7 +928,7 @@ export const JobDetailView: React.FC<Props> = ({
                 <span className="text-[13px] font-medium text-slate-600">Application Fee</span>
               </h2>
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 text-base text-slate-800 leading-relaxed whitespace-pre-line max-w-[70ch]">
-                {post.applicationFee}
+                {realApplicationFee}
               </div>
             </section>
           )}
@@ -864,32 +937,34 @@ export const JobDetailView: React.FC<Props> = ({
           <AdSlot slot={getAd('article_middle')} />
 
           {/* Section 3: Eligibility & Vacancy (Stacked <768px + Short Headers) */}
-          {(post.vacancy || post.qualification) && (
+          {(realVacancy || realQualification) && (
             <section aria-labelledby="eligibility-heading" className="space-y-2.5">
               <h2 id="eligibility-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
                   <GraduationCap className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  <span>पद एवं पात्रता</span>
+                  <span>{isPyq ? 'परीक्षा स्तर एवं पात्रता' : 'पद एवं पात्रता'}</span>
                 </span>
-                <span className="text-[13px] font-medium text-slate-600">Vacancy &amp; Eligibility</span>
+                <span className="text-[13px] font-medium text-slate-600">
+                  {isPyq ? 'Exam Level & Eligibility' : 'Vacancy & Eligibility'}
+                </span>
               </h2>
 
               {/* Mobile Stacked Label-Value Rows (<768px) */}
               <dl className="md:hidden rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white overflow-hidden">
                 <div className="px-4 py-3 space-y-0.5">
-                  <dt className="text-[13px] font-semibold text-slate-600">पद</dt>
+                  <dt className="text-[13px] font-semibold text-slate-600">{isPyq ? 'परीक्षा' : 'पद'}</dt>
                   <dd className="text-sm font-bold text-[#0f2b5b]">{primaryTitle}</dd>
                 </div>
-                {post.vacancy && (
+                {realVacancy && (
                   <div className="px-4 py-3 flex items-baseline justify-between gap-3">
                     <dt className="text-[13px] font-semibold text-slate-600">कुल पद</dt>
-                    <dd className="text-sm font-bold text-[#0f2b5b] tabular-nums">{post.vacancy}</dd>
+                    <dd className="text-sm font-bold text-[#0f2b5b] tabular-nums">{realVacancy}</dd>
                   </div>
                 )}
-                {post.qualification && (
+                {realQualification && (
                   <div className="px-4 py-3 space-y-0.5">
                     <dt className="text-[13px] font-semibold text-slate-600">योग्यता</dt>
-                    <dd className="text-sm text-slate-800 leading-relaxed">{post.qualification}</dd>
+                    <dd className="text-sm text-slate-800 leading-relaxed">{realQualification}</dd>
                   </div>
                 )}
               </dl>
@@ -899,16 +974,16 @@ export const JobDetailView: React.FC<Props> = ({
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-[#0f2b5b] font-bold border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-4">पद</th>
-                      {post.vacancy && <th className="py-2.5 px-4 whitespace-nowrap">कुल पद</th>}
-                      {post.qualification && <th className="py-2.5 px-4">योग्यता</th>}
+                      <th className="py-2.5 px-4">{isPyq ? 'परीक्षा' : 'पद'}</th>
+                      {realVacancy && <th className="py-2.5 px-4 whitespace-nowrap">कुल पद</th>}
+                      {realQualification && <th className="py-2.5 px-4">योग्यता</th>}
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
                       <td className="py-3 px-4 font-semibold text-slate-900">{primaryTitle}</td>
-                      {post.vacancy && <td className="py-3 px-4 font-bold text-[#0f2b5b] tabular-nums whitespace-nowrap">{post.vacancy}</td>}
-                      {post.qualification && <td className="py-3 px-4 text-slate-800">{post.qualification}</td>}
+                      {realVacancy && <td className="py-3 px-4 font-bold text-[#0f2b5b] tabular-nums whitespace-nowrap">{realVacancy}</td>}
+                      {realQualification && <td className="py-3 px-4 text-slate-800">{realQualification}</td>}
                     </tr>
                   </tbody>
                 </table>
@@ -916,7 +991,7 @@ export const JobDetailView: React.FC<Props> = ({
             </section>
           )}
 
-          {/* Section 4: Age Limit & Salary (show salary ONLY when verified in post data) */}
+          {/* Section 4: Age Limit & Salary (show salary ONLY when verified in post data; never on PYQs) */}
           {(hasAgeInfo || verifiedSalary) && (
             <section aria-labelledby="age-salary-heading" className="space-y-2.5">
               <h2 id="age-salary-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
@@ -942,10 +1017,10 @@ export const JobDetailView: React.FC<Props> = ({
                 {hasAgeInfo && (
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
                     <h3 className="font-bold text-[#0f2b5b] text-base">आयु सीमा</h3>
-                    {post.ageLimit && <p className="text-sm sm:text-base text-slate-800 leading-relaxed">{post.ageLimit}</p>}
-                    {post.ageRelaxation && (
+                    {realAgeLimit && <p className="text-sm sm:text-base text-slate-800 leading-relaxed">{realAgeLimit}</p>}
+                    {realAgeRelaxation && (
                       <p className="text-sm text-slate-700 leading-relaxed pt-1 border-t border-slate-200/70">
-                        {post.ageRelaxation}
+                        {realAgeRelaxation}
                       </p>
                     )}
                   </div>
@@ -961,7 +1036,7 @@ export const JobDetailView: React.FC<Props> = ({
           )}
 
           {/* Section 5: Selection Process */}
-          {post.selectionProcess && (
+          {!isPyq && nonEmptyRealValue(post.selectionProcess) && (
             <section aria-labelledby="selection-heading" className="space-y-2">
               <h2 id="selection-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
@@ -971,13 +1046,13 @@ export const JobDetailView: React.FC<Props> = ({
                 <span className="text-[13px] font-medium text-slate-600">Selection Process</span>
               </h2>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-base text-slate-800 leading-relaxed whitespace-pre-line max-w-[70ch]">
-                {post.selectionProcess}
+                {nonEmptyRealValue(post.selectionProcess)}
               </div>
             </section>
           )}
 
           {/* Section 6: Exam Pattern */}
-          {post.examPattern && (
+          {nonEmptyRealValue(post.examPattern) && (
             <section aria-labelledby="pattern-heading" className="space-y-2">
               <h2 id="pattern-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
@@ -987,13 +1062,13 @@ export const JobDetailView: React.FC<Props> = ({
                 <span className="text-[13px] font-medium text-slate-600">Exam Pattern</span>
               </h2>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-base text-slate-800 leading-relaxed whitespace-pre-line max-w-[70ch]">
-                {post.examPattern}
+                {nonEmptyRealValue(post.examPattern)}
               </div>
             </section>
           )}
 
           {/* Section 7: Syllabus */}
-          {post.syllabus && (
+          {nonEmptyRealValue(post.syllabus) && (
             <section aria-labelledby="syllabus-heading" className="space-y-2">
               <h2 id="syllabus-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
@@ -1003,13 +1078,13 @@ export const JobDetailView: React.FC<Props> = ({
                 <span className="text-[13px] font-medium text-slate-600">Syllabus</span>
               </h2>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-base text-slate-800 leading-relaxed whitespace-pre-line max-w-[70ch]">
-                {post.syllabus}
+                {nonEmptyRealValue(post.syllabus)}
               </div>
             </section>
           )}
 
           {/* Section 8: Documents Required */}
-          {post.documentsRequired && (
+          {!isPyq && nonEmptyRealValue(post.documentsRequired) && (
             <section aria-labelledby="documents-heading" className="space-y-2">
               <h2 id="documents-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
@@ -1019,7 +1094,7 @@ export const JobDetailView: React.FC<Props> = ({
                 <span className="text-[13px] font-medium text-slate-600">Required Documents</span>
               </h2>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-base text-slate-800 leading-relaxed whitespace-pre-line max-w-[70ch]">
-                {post.documentsRequired}
+                {nonEmptyRealValue(post.documentsRequired)}
               </div>
             </section>
           )}
@@ -1039,7 +1114,11 @@ export const JobDetailView: React.FC<Props> = ({
                   onClick={(e) => {
                     const anchor = (e.target as HTMLElement)?.closest('a');
                     if (anchor && anchor.href && isPdfUrl(anchor.href)) {
-                      trackPdfDownload(post, anchor.href, 'content_pdf', 'job_detail_content');
+                      if (validNotificationUrl && anchor.href === validNotificationUrl) {
+                        trackNotificationPdfClick(post, anchor.href, 'job_detail_content', 'Inline Notification PDF');
+                      } else {
+                        trackPdfDownload(post, anchor.href, 'content_pdf', 'job_detail_content');
+                      }
                     }
                   }}
                   className="article-prose table-responsive table-sticky-first text-base text-slate-800 leading-relaxed [&_table]:w-full [&_table]:min-w-[480px] [&_table]:border-collapse [&_table]:border [&_table]:border-slate-300 [&_table]:text-sm [&_th]:bg-slate-50 [&_th]:text-[#0f2b5b] [&_th]:font-bold [&_th]:p-2.5 [&_th]:border [&_th]:border-slate-300 [&_td]:p-2.5 [&_td]:border [&_td]:border-slate-300 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-[#0f2b5b] [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#0f2b5b] [&_h3]:mt-4 [&_h3]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2.5 [&_a]:text-[#0f2b5b] [&_a]:font-semibold [&_a]:underline"
@@ -1187,6 +1266,7 @@ export const JobDetailView: React.FC<Props> = ({
                       href={validNotificationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-ga-tracked="true"
                       onClick={() =>
                         trackNotificationPdfClick(
                           post,
@@ -1232,50 +1312,56 @@ export const JobDetailView: React.FC<Props> = ({
             </section>
           )}
 
-          {/* Contextual Exam Preparation Resources (OMRWallah & TypingWallah) */}
-          <section aria-label="Exam Practice Resources" className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 no-print">
-            <h3 className="text-base font-bold text-[#0f2b5b]">
-              परीक्षा तैयारी के लिए अभ्यास संसाधन
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <a
-                href="https://omrwallah.in/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3.5 bg-white hover:border-[#0f2b5b] border border-slate-200 rounded-lg flex items-start gap-2.5 transition-colors group"
-              >
-                <ClipboardCheck className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#0f2b5b] group-hover:underline flex items-center gap-1">
-                    <span>OMRWallah — OMR Practice</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </div>
-                  <p className="text-[13px] text-slate-600 mt-0.5">
-                    ऑनलाइन एवं प्रिंटेबल OMR शीट अभ्यास
-                  </p>
-                </div>
-              </a>
-              <a
-                href="https://typingwallah.co.in/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`p-3.5 bg-white hover:border-[#0f2b5b] border rounded-lg flex items-start gap-2.5 transition-colors group ${
-                  isTypingRelevant ? 'border-[#0f2b5b]' : 'border-slate-200'
-                }`}
-              >
-                <Keyboard className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#0f2b5b] group-hover:underline flex items-center gap-1">
-                    <span>TypingWallah — Typing Test</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </div>
-                  <p className="text-[13px] text-slate-600 mt-0.5">
-                    हिंदी व अंग्रेजी सरकारी टाइपिंग टेस्ट अभ्यास
-                  </p>
-                </div>
-              </a>
-            </div>
-          </section>
+          {/* Contextual Exam Preparation Resources (shown only when relevant to the post) */}
+          {(isOmrRelevant || isTypingRelevant) && (
+            <section aria-label="Exam Practice Resources" className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 no-print">
+              <h3 className="text-base font-bold text-[#0f2b5b]">
+                इस परीक्षा के लिए उपयोगी अभ्यास संसाधन
+              </h3>
+              <div className={`grid grid-cols-1 ${isOmrRelevant && isTypingRelevant ? 'sm:grid-cols-2' : ''} gap-3`}>
+                {isOmrRelevant && (
+                  <a
+                    href="https://omrwallah.in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackOmrWallahReferral('job_detail_resources', 'https://omrwallah.in/', post)}
+                    className="p-3.5 bg-white hover:border-[#0f2b5b] border border-slate-200 rounded-lg flex items-start gap-2.5 transition-colors group"
+                  >
+                    <ClipboardCheck className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#0f2b5b] group-hover:underline flex items-center gap-1">
+                        <span>OMRWallah — OMR Sheet Practice</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </div>
+                      <p className="text-[13px] text-slate-600 mt-0.5">
+                        ऑनलाइन एवं प्रिंटेबल OMR शीट के साथ समयबद्ध मॉक अभ्यास
+                      </p>
+                    </div>
+                  </a>
+                )}
+                {isTypingRelevant && (
+                  <a
+                    href="https://typingwallah.co.in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackTypingWallahReferral('job_detail_resources', 'https://typingwallah.co.in/', post)}
+                    className="p-3.5 bg-white hover:border-[#0f2b5b] border border-[#0f2b5b] rounded-lg flex items-start gap-2.5 transition-colors group"
+                  >
+                    <Keyboard className="w-4 h-4 text-[#0f2b5b] shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#0f2b5b] group-hover:underline flex items-center gap-1">
+                        <span>TypingWallah — Typing Speed Test</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </div>
+                      <p className="text-[13px] text-slate-600 mt-0.5">
+                        हिंदी (Mangal/Kruti Dev) व अंग्रेजी सरकारी टाइपिंग टेस्ट अभ्यास
+                      </p>
+                    </div>
+                  </a>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* FAQs */}
           {post.faqs && post.faqs.length > 0 && (
@@ -1318,7 +1404,7 @@ export const JobDetailView: React.FC<Props> = ({
 
           {/* Share Buttons */}
           <div className="no-print">
-            <ShareButtons title={primaryTitle} url={`job/${post.slug}`} postSlug={post.slug} />
+            <ShareButtons title={primaryTitle} url={`job/${post.slug}`} postSlug={post.slug} post={post} />
           </div>
 
           {/* Tags */}
@@ -1396,10 +1482,10 @@ export const JobDetailView: React.FC<Props> = ({
               </span>
             </div>
 
-            {post.vacancy && (
+            {realVacancy && (
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="text-slate-600 font-medium">कुल पद:</span>
-                <span className="font-bold text-[#0f2b5b] tabular-nums">{post.vacancy}</span>
+                <span className="font-bold text-[#0f2b5b] tabular-nums">{realVacancy}</span>
               </div>
             )}
 
@@ -1421,6 +1507,7 @@ export const JobDetailView: React.FC<Props> = ({
                   href={secondaryPdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-ga-tracked="true"
                   onClick={() =>
                     trackNotificationPdfClick(
                       post,

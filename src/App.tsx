@@ -12,6 +12,7 @@ import {
 import { 
   getPosts, 
   getAllPostsForAdmin,
+  lookupPublishedPostBySlug,
   getCategories, 
   getTags,
   getAdSlots, 
@@ -48,7 +49,13 @@ import { DataErrorState } from './components/common/DataErrorState';
 import { INITIAL_SITE_SETTINGS } from './data/initialData';
 import { normalizeCategorySlug } from './utils/sitemapGenerator';
 import { getRelevantRelatedPosts } from './utils/relatedPosts';
-import { trackPageView, isExcludedAnalyticsRoute } from './utils/analytics';
+import {
+  trackPageView,
+  isExcludedAnalyticsRoute,
+  isPlaceholderPageTitle,
+  resetPageViewDedupe,
+  COOKIE_CONSENT_EVENT
+} from './utils/analytics';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -116,6 +123,12 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(initialSnapshot.posts.length === 0);
   const [hasFetchedLiveData, setHasFetchedLiveData] = useState<boolean>(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [slugLookup, setSlugLookup] = useState<{
+    slug: string;
+    status: 'idle' | 'loading' | 'found' | 'not_found' | 'error';
+    error?: string;
+  }>({ slug: '', status: 'idle' });
+  const [slugRetryNonce, setSlugRetryNonce] = useState<number>(0);
   const hasRenderedDataRef = React.useRef<boolean>(initialSnapshot.posts.length > 0);
 
   // Load CMS data: unblock render immediately when critical posts + categories arrive,
@@ -237,6 +250,61 @@ export default function App() {
     const slashIdx = currentRoute.indexOf('/');
     return slashIdx === -1 ? '' : currentRoute.slice(slashIdx + 1);
   }, [isAdminRoute, currentRoute]);
+
+  const activePostSlug = useMemo(() => {
+    if (currentRoute.startsWith('job/') || currentRoute.startsWith('post/')) {
+      return currentRoute.replace(/^(job|post)\//, '').trim();
+    }
+    return '';
+  }, [currentRoute]);
+
+  // Targeted single-post lookup for /job/:slug and /post/:slug when post is absent from cached list
+  useEffect(() => {
+    if (!activePostSlug || !hasFetchedLiveData) {
+      return;
+    }
+
+    const lowerSlug = activePostSlug.toLowerCase();
+    const alreadyPresent = posts.some(
+      p => p.slug === activePostSlug || p.id === activePostSlug || p.slug.toLowerCase().trim() === lowerSlug
+    );
+    if (alreadyPresent) {
+      setSlugLookup({ slug: activePostSlug, status: 'found' });
+      return;
+    }
+
+    let cancelled = false;
+    setSlugLookup({ slug: activePostSlug, status: 'loading' });
+
+    lookupPublishedPostBySlug(activePostSlug)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.status === 'found') {
+          setPosts(prev => (prev.some(p => p.id === result.post.id) ? prev : [result.post, ...prev]));
+          setSlugLookup({ slug: activePostSlug, status: 'found' });
+        } else if (result.status === 'error') {
+          setSlugLookup({
+            slug: activePostSlug,
+            status: 'error',
+            error: 'पोस्ट लोड करने में अस्थायी समस्या आई। कृपया कुछ समय बाद पुनः प्रयास करें।'
+          });
+        } else {
+          setSlugLookup({ slug: activePostSlug, status: 'not_found' });
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSlugLookup({
+          slug: activePostSlug,
+          status: 'error',
+          error: 'पोस्ट लोड करने में अस्थायी समस्या आई। कृपया कुछ समय बाद पुनः प्रयास करें।'
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePostSlug, hasFetchedLiveData, posts, slugRetryNonce]);
 
   // Normalize legacy category, singular->plural aliases & hash URLs
   useEffect(() => {
@@ -418,12 +486,16 @@ export default function App() {
 
     if (isAdminRoute) {
       document.title = currentUser ? 'Admin | MP Exam Update' : 'Admin Login | MP Exam Update';
+      delete document.documentElement.dataset.seoPath;
+      resetPageViewDedupe();
       setRobotsMeta('noindex, nofollow');
       return;
     }
 
     if (isResetPasswordRoute) {
       document.title = 'Reset Password | MP Exam Update';
+      delete document.documentElement.dataset.seoPath;
+      resetPageViewDedupe();
       setRobotsMeta('noindex, nofollow');
       return;
     }
@@ -440,7 +512,7 @@ export default function App() {
             ? matchedTitle
             : `${matchedTitle} | MP Exam Update`;
         } else {
-          document.title = 'Loading… | MP Exam Update';
+          document.title = 'MP Exam Update';
         }
       } else if (document.title.includes('404')) {
         document.title = 'MP Exam Update';
@@ -452,8 +524,10 @@ export default function App() {
   useEffect(() => {
     const pathname = location.pathname || '/';
 
-    // Explicitly disable & skip analytics on admin and authentication routes
+    // Explicitly disable, clear seoPath & reset dedupe on admin and authentication routes
     if (isExcludedAnalyticsRoute(pathname)) {
+      delete document.documentElement.dataset.seoPath;
+      resetPageViewDedupe();
       trackPageView(pathname);
       return;
     }
@@ -495,13 +569,44 @@ export default function App() {
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      const currentTitle = (document.title || '').trim();
-      if (currentTitle.startsWith('Loading…')) return;
-      trackPageView(pathname, location.search, currentTitle || 'MP Exam Update');
-    }, 80);
+    const normalizedPathname = `/${pathname.replace(/^\/+/, '').replace(/\/+$/, '')}`.replace(/\/+/g, '/').toLowerCase() || '/';
+    let cancelled = false;
+    let timer: number | undefined;
+    let attempts = 0;
+    const maxAttempts = 40;
 
-    return () => window.clearTimeout(timer);
+    const tryTrackPageView = () => {
+      if (cancelled) return;
+      const currentTitle = (document.title || '').trim();
+      const committedPath = document.documentElement.dataset.seoPath;
+      // Wait until the lazy-loaded view's SEOHead commits the title for THIS route
+      // (prevents sending the previous route's stale title during lazy chunk transitions)
+      if (committedPath !== normalizedPathname || isPlaceholderPageTitle(currentTitle, pathname)) {
+        attempts += 1;
+        if (attempts < maxAttempts) {
+          timer = window.setTimeout(tryTrackPageView, 100);
+        }
+        return;
+      }
+      trackPageView(pathname, location.search, currentTitle || 'MP Exam Update');
+    };
+
+    // Wait briefly so lazy view SEOHead commits the real title before sending page_view
+    timer = window.setTimeout(tryTrackPageView, 100);
+
+    const handleConsentChange = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail === 'accepted') {
+        tryTrackPageView();
+      }
+    };
+    window.addEventListener(COOKIE_CONSENT_EVENT, handleConsentChange);
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener(COOKIE_CONSENT_EVENT, handleConsentChange);
+    };
   }, [location.pathname, location.search, currentRoute, isLoading, posts.length]);
 
   // Standardized path-based navigation handler for all child views
@@ -782,12 +887,29 @@ export default function App() {
 
     // 2. Job or Post Single Article View (/job/:slug or /post/:slug - Requirement #9)
     if (currentRoute.startsWith('job/') || currentRoute.startsWith('post/')) {
-      const slug = currentRoute.replace(/^(job|post)\//, '');
-      const post = posts.find(p => p.slug === slug || p.id === slug);
+      const slug = currentRoute.replace(/^(job|post)\//, '').trim();
+      const lowerSlug = slug.toLowerCase();
+      const post = posts.find(
+        p => p.slug === slug || p.id === slug || p.slug.toLowerCase().trim() === lowerSlug
+      );
       if (!post) {
-        // Prevent flashing NotFoundView (and injecting noindex) if only stale local cache is loaded while live Firestore fetch is still in flight
-        if (!hasFetchedLiveData) {
+        // Prevent flashing NotFoundView (and injecting noindex) while initial sync or targeted slug lookup is in flight
+        if (
+          !hasFetchedLiveData ||
+          slugLookup.slug !== slug ||
+          slugLookup.status === 'idle' ||
+          slugLookup.status === 'loading'
+        ) {
           return <LoadingSkeleton />;
+        }
+        // Distinguish temporary CDN/Firestore failure from a genuinely missing post (never show false 404)
+        if (slugLookup.status === 'error') {
+          return (
+            <DataErrorState
+              message={slugLookup.error || 'पोस्ट लोड करने में अस्थायी समस्या आई। कृपया कुछ समय बाद पुनः प्रयास करें।'}
+              onRetry={() => setSlugRetryNonce(n => n + 1)}
+            />
+          );
         }
         return (
           <NotFoundView

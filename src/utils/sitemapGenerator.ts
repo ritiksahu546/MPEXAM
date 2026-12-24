@@ -330,6 +330,11 @@ export function generateSitemapXml(
   const admitCardPosts = publishedPosts.filter(p => doesPostMatchCategory(p, null, 'admit-card'));
   const resultPosts = publishedPosts.filter(p => doesPostMatchCategory(p, null, 'results'));
   const answerKeyPosts = publishedPosts.filter(p => doesPostMatchCategory(p, null, 'answer-key'));
+  const mpHubPosts = publishedPosts.filter(p => doesPostMatchCategory(p, null, 'sarkari-naukri'));
+  const centralHubPosts = publishedPosts.filter(p => doesPostMatchCategory(p, null, 'central-jobs'));
+  const calendarHubPosts = publishedPosts.filter(
+    p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()) || doesPostMatchCategory(p, null, 'exam-calendar')
+  );
 
   const getLatestDateForPosts = (list: Post[]): string | undefined => {
     const dates = list
@@ -343,6 +348,12 @@ export function generateSitemapXml(
   const staticPages: SitemapUrlEntry[] = [
     { loc: `${normalizedBaseUrl}/`, lastmod: latestGlobalPostDate, changefreq: 'hourly', priority: '1.0' },
     { loc: `${normalizedBaseUrl}/jobs`, lastmod: latestGlobalPostDate, changefreq: 'daily', priority: '0.9' },
+    ...(mpHubPosts.length > 0
+      ? [{ loc: `${normalizedBaseUrl}/mp-jobs`, lastmod: getLatestDateForPosts(mpHubPosts), changefreq: 'daily', priority: '0.8' }]
+      : []),
+    ...(centralHubPosts.length > 0
+      ? [{ loc: `${normalizedBaseUrl}/central-jobs`, lastmod: getLatestDateForPosts(centralHubPosts), changefreq: 'daily', priority: '0.8' }]
+      : []),
     ...(admitCardPosts.length > 0
       ? [{ loc: `${normalizedBaseUrl}/admit-cards`, lastmod: getLatestDateForPosts(admitCardPosts), changefreq: 'daily', priority: '0.9' }]
       : []),
@@ -351,6 +362,9 @@ export function generateSitemapXml(
       : []),
     ...(answerKeyPosts.length > 0
       ? [{ loc: `${normalizedBaseUrl}/answer-keys`, lastmod: getLatestDateForPosts(answerKeyPosts), changefreq: 'daily', priority: '0.8' }]
+      : []),
+    ...(calendarHubPosts.length > 0
+      ? [{ loc: `${normalizedBaseUrl}/exam-calendar`, lastmod: getLatestDateForPosts(calendarHubPosts), changefreq: 'weekly', priority: '0.8' }]
       : []),
     { loc: `${normalizedBaseUrl}/categories`, lastmod: latestGlobalPostDate, changefreq: 'weekly', priority: '0.8' },
     { loc: `${normalizedBaseUrl}/about`, lastmod: '2026-11-26', changefreq: 'monthly', priority: '0.6' },

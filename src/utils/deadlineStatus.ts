@@ -244,6 +244,54 @@ export function getDeadlineInfo(
   };
 }
 
+const PLACEHOLDER_FIELD_VALUES = new Set([
+  '-',
+  '—',
+  '–',
+  'n/a',
+  'na',
+  'nil',
+  'none',
+  'tba',
+  'tbd',
+  'null',
+  'undefined',
+  'not applicable',
+  'not disclosed',
+  'not specified',
+  'not announced',
+  'as per rules',
+  'as per notification',
+  'लागू नहीं',
+  'उपलब्ध नहीं',
+  'लागू नही'
+]);
+
+/**
+ * Returns true if a string field is blank or a generic placeholder (e.g. "लागू नहीं", "N/A", "-", "TBA").
+ */
+export function isPlaceholderFieldValue(value?: string | null): boolean {
+  if (!value || typeof value !== 'string') return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  const normalized = trimmed.toLowerCase().replace(/[.।]+$/g, '').trim();
+  if (!normalized || PLACEHOLDER_FIELD_VALUES.has(normalized)) return true;
+  if (
+    normalized.length <= 120 &&
+    /^(लागू नहीं|लागू नही|उपलब्ध नहीं|not applicable|n\/a)\s*[—–\-:]/i.test(normalized)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the trimmed field value when genuinely populated, or empty string for placeholders.
+ */
+export function nonEmptyRealValue(value?: string | null): string {
+  return isPlaceholderFieldValue(value) ? '' : String(value).trim();
+}
+
 /**
  * Validates that an external link is a genuine, non-placeholder HTTP(S) URL.
  */

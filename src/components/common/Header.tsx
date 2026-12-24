@@ -7,8 +7,7 @@ import {
   ChevronRight,
   Bookmark,
   Send,
-  MessageCircle,
-  ExternalLink
+  MessageCircle
 } from 'lucide-react';
 import { SiteSettings, Category } from '../../types';
 import { getSavedJobsCount, BOOKMARKS_EVENT } from '../../utils/bookmarks';
@@ -244,30 +243,6 @@ export const Header: React.FC<Props> = ({
                       </a>
                     ))}
 
-                    <div className="my-1.5 border-t border-slate-100" />
-                    <div className="px-4 py-1 text-[11px] font-bold text-slate-500">
-                      परीक्षा अभ्यास संसाधन
-                    </div>
-                    <a
-                      role="menuitem"
-                      href="https://omrwallah.in/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50 hover:text-[#0f2b5b]"
-                    >
-                      <span>OMRWallah — OMR Practice</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
-                    </a>
-                    <a
-                      role="menuitem"
-                      href="https://typingwallah.co.in/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50 hover:text-[#0f2b5b]"
-                    >
-                      <span>TypingWallah — Typing Test</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
-                    </a>
                   </div>
                 )}
               </div>
@@ -384,33 +359,6 @@ export const Header: React.FC<Props> = ({
                       <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                     </a>
                   ))}
-                </div>
-              </div>
-
-              {/* Exam Prep Resources */}
-              <div className="pt-3 border-t border-slate-100">
-                <div className="text-[12px] font-bold text-slate-600 px-2 mb-1.5">
-                  परीक्षा अभ्यास संसाधन
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <a
-                    href="https://omrwallah.in/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-[#0f2b5b] bg-slate-50 text-[13px] font-semibold text-slate-800 flex items-center justify-between"
-                  >
-                    <span>OMRWallah — OMR Practice</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  </a>
-                  <a
-                    href="https://typingwallah.co.in/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 py-2.5 rounded-lg border border-slate-200 hover:border-[#0f2b5b] bg-slate-50 text-[13px] font-semibold text-slate-800 flex items-center justify-between"
-                  >
-                    <span>TypingWallah — Typing Test</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  </a>
                 </div>
               </div>
 

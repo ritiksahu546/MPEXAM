@@ -15,6 +15,10 @@ const API_ENTRIES: ApiEntry[] = [
   {
     entryPoint: path.resolve(process.cwd(), 'src/api/sitemapHandler.ts'),
     outfile: path.resolve(process.cwd(), 'api/sitemap.js')
+  },
+  {
+    entryPoint: path.resolve(process.cwd(), 'src/api/publicDataHandler.ts'),
+    outfile: path.resolve(process.cwd(), 'api/public-data.js')
   }
 ];
 

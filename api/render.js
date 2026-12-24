@@ -615,6 +615,42 @@ function getDeadlineInfo(applicationLastDate, applicationStartDate) {
     isUrgent: false
   };
 }
+var PLACEHOLDER_FIELD_VALUES = /* @__PURE__ */ new Set([
+  "-",
+  "\u2014",
+  "\u2013",
+  "n/a",
+  "na",
+  "nil",
+  "none",
+  "tba",
+  "tbd",
+  "null",
+  "undefined",
+  "not applicable",
+  "not disclosed",
+  "not specified",
+  "not announced",
+  "as per rules",
+  "as per notification",
+  "\u0932\u093E\u0917\u0942 \u0928\u0939\u0940\u0902",
+  "\u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902",
+  "\u0932\u093E\u0917\u0942 \u0928\u0939\u0940"
+]);
+function isPlaceholderFieldValue(value) {
+  if (!value || typeof value !== "string") return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  const normalized = trimmed.toLowerCase().replace(/[.।]+$/g, "").trim();
+  if (!normalized || PLACEHOLDER_FIELD_VALUES.has(normalized)) return true;
+  if (normalized.length <= 120 && /^(लागू नहीं|लागू नही|उपलब्ध नहीं|not applicable|n\/a)\s*[—–\-:]/i.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+function nonEmptyRealValue(value) {
+  return isPlaceholderFieldValue(value) ? "" : String(value).trim();
+}
 function isValidExternalUrl(url, rejectBareSocialHosts = false) {
   if (!url || typeof url !== "string") return false;
   const trimmed = url.trim();
@@ -710,9 +746,45 @@ function isExamDateOnlyPost(post) {
   const hasRecruitmentSignal = /\b(recruitment|vacancy|vacancies|bharti|online\s*form)\b|भर्ती|विज्ञप्ति/i.test(titleText);
   return hasExamDateSignal && !hasRecruitmentSignal;
 }
+var TENTATIVE_TITLE_OR_SLUG_PATTERN = /\b(tentative|unconfirmed|expected|proposed|provisional|rumo[u]?red|anticipated|coming[\s-]*soon|to[\s-]*be[\s-]*(?:announced|notified)|shortly|notification[\s-]*soon|exam[\s-]*calendar|draft|tba|tbd)\b|अनुमानित|संभावित|प्रस्तावित|जल्द\s*(?:जारी|आने|घोषित)|घोषित\s*नहीं|अघोषित|तय\s*नहीं/i;
+var TENTATIVE_EXCERPT_PATTERN = /\b(tentative|unconfirmed|expected\s+(?:notification|vacancy|vacancies|recruitment)|proposed\s+(?:vacancy|vacancies|recruitment)|provisional\s+(?:notification|calendar|recruitment|vacancy)|official\s+notification\s+(?:not|yet)\s+(?:released|issued|published|out))\b|अनुमानित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|संभावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|प्रस्तावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|नोटिफिकेशन\s*(?:अभी\s*)?(?:जारी|प्रकाशित)\s*नहीं/i;
+var TENTATIVE_CONTENT_PATTERN = /\b(?:tentative\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:s|ing)?|advertisement|advt|opening(?:s)?)|(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:ing)?|advertisement|advt)\s+(?:is|are|remains?)\s+(?:purely\s+|currently\s+|still\s+|only\s+)?(?:tentative|unconfirmed|provisional|proposed|expected|anticipated|awaited|rumo[u]?red|tba|tbd|not\s+(?:yet\s+)?confirmed)|unconfirmed\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:s)?|job(?:s)?)|(?:expected|proposed|provisional|anticipated|rumo[u]?red)\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|advertisement|advt|opening(?:s)?)|official\s+(?:notification|advertisement|advt|notice)\s+(?:has\s+not|have\s+not|is\s+not|is\s+yet\s+to\s+be|not\s+yet|not)\s+(?:yet\s+)?(?:been\s+)?(?:released|issued|published|out|announced)|notification\s+(?:is\s+)?(?:not\s+(?:yet\s+)?(?:released|issued|published|out|announced)|yet\s+to\s+be\s+(?:released|issued|published|announced)|to\s+be\s+(?:announced|notified|released))|application\s+(?:dates?|window|process|link)\s+(?:are|is)\s+(?:yet\s+to\s+be\s+(?:announced|notified)|not\s+(?:yet\s+)?(?:announced|released|active|open)|tba|tbd)|no\s+official\s+notification\s+(?:has\s+been\s+)?(?:released|issued|published)|subject\s+to\s+(?:official\s+)?(?:notification|approval\s+of\s+vacanc(?:y|ies)|cabinet\s+approval))\b|अनुमानित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|संभावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|प्रस्तावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|(?:आधिकारिक\s*)?(?:नोटिफिकेशन|विज्ञप्ति|अधिसूचना)\s*(?:अभी\s*)?(?:जारी|प्रकाशित|घोषित)\s*नहीं|(?:भर्ती|पद|रिक्ति)\s*(?:अभी\s*)?(?:तय|पुष्ट|अंतिम|घोषित)\s*नहीं|अपुष्ट\s*(?:भर्ती|विज्ञप्ति|सूचना)/i;
+var UNANNOUNCED_DATE_PATTERN = /^(?:soon|tba|tbd|coming\s*soon|to\s*be\s*announced|not\s*announced|not\s*released|awaited|pending|शीघ्र|जल्द|घोषित\s*नहीं|विज्ञप्ति\s*अनुसार|लागू\s*नहीं|-+)$/i;
+function stripContentForTentativeCheck(rawHtml) {
+  if (!rawHtml) return "";
+  return String(rawHtml).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+}
+function isTentativeOrUnconfirmedJob(post) {
+  if (post.status && post.status !== "published") return true;
+  const titleAndSlug = `${post.title || ""} ${post.titleHindi || ""} ${post.slug || ""}`;
+  if (TENTATIVE_TITLE_OR_SLUG_PATTERN.test(titleAndSlug)) {
+    return true;
+  }
+  const excerptText = `${post.excerpt || ""}`;
+  if (excerptText && TENTATIVE_EXCERPT_PATTERN.test(excerptText)) {
+    return true;
+  }
+  const contentText = stripContentForTentativeCheck(post.content);
+  if (contentText && TENTATIVE_CONTENT_PATTERN.test(contentText)) {
+    return true;
+  }
+  const startDate = (post.applicationStartDate || "").trim();
+  const lastDate = (post.applicationLastDate || "").trim();
+  const hasRealStartDate = Boolean(parsePortalDateToIso(startDate));
+  const hasRealLastDate = Boolean(parsePortalDateToIso(lastDate));
+  if (lastDate && !hasRealLastDate && UNANNOUNCED_DATE_PATTERN.test(lastDate)) {
+    return true;
+  }
+  if (startDate && !hasRealStartDate && UNANNOUNCED_DATE_PATTERN.test(startDate) && !hasRealLastDate) {
+    return true;
+  }
+  return false;
+}
 function isEligibleJobPosting(post) {
   if (post.postType !== "job") return false;
+  if (post.status && post.status !== "published") return false;
   if (isExamDateOnlyPost(post)) return false;
+  if (isTentativeOrUnconfirmedJob(post)) return false;
   if (getDeadlineInfo(post.applicationLastDate).isClosed) return false;
   if (!isDistinctExternalUrl(post.applyLink, post.slug)) return false;
   return Boolean((post.title || post.titleHindi || "").trim());
@@ -927,6 +999,177 @@ function stripHtml(html) {
   if (!html) return "";
   return String(html).replace(/<[^>]*>?/gm, " ").replace(/\s+/g, " ").trim();
 }
+var ALLOWED_ARTICLE_TAGS = /* @__PURE__ */ new Set([
+  "p",
+  "br",
+  "h2",
+  "h3",
+  "h4",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "ul",
+  "ol",
+  "li",
+  "table",
+  "caption",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "th",
+  "td",
+  "a",
+  "blockquote",
+  "hr",
+  "div",
+  "span"
+]);
+var VOID_ARTICLE_TAGS = /* @__PURE__ */ new Set(["br", "hr"]);
+var ALLOWED_TABLE_SCOPES = /* @__PURE__ */ new Set(["col", "row", "colgroup", "rowgroup"]);
+function decodeHtmlEntities(value) {
+  return value.replace(/&#x([0-9a-f]+);?/gi, (_m, hex) => {
+    const cp = parseInt(hex, 16);
+    return Number.isFinite(cp) && cp >= 0 && cp <= 1114111 ? String.fromCodePoint(cp) : "";
+  }).replace(/&#(\d+);?/g, (_m, dec) => {
+    const cp = parseInt(dec, 10);
+    return Number.isFinite(cp) && cp >= 0 && cp <= 1114111 ? String.fromCodePoint(cp) : "";
+  }).replace(/&colon;/gi, ":").replace(/&tab;/gi, "	").replace(/&newline;/gi, "\n").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+}
+function sanitizeArticleHref(rawHref) {
+  const decoded = decodeHtmlEntities(decodeHtmlEntities(rawHref)).trim();
+  if (!decoded) return "";
+  if (/[\u0000-\u001f\u007f]/.test(decoded)) return "";
+  const compact = decoded.replace(/\s+/g, "").toLowerCase();
+  if (compact.startsWith("javascript:") || compact.startsWith("data:") || compact.startsWith("vbscript:")) {
+    return "";
+  }
+  if (decoded.startsWith("/") || decoded.startsWith("#") || /^https?:\/\//i.test(decoded) || /^mailto:/i.test(decoded)) {
+    return decoded;
+  }
+  return "";
+}
+function extractAttrValue(attrs, name) {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i");
+  const m = attrs.match(re);
+  if (!m) return null;
+  return (m[1] ?? m[2] ?? m[3] ?? "").trim();
+}
+function escapeStrayAngleBrackets(text) {
+  return text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function sanitizeArticleHtml(rawHtml) {
+  if (!rawHtml) return "";
+  let input = String(rawHtml);
+  input = input.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|iframe|object|embed|svg|math|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<(script|style|iframe|object|embed|svg|math|noscript|template)\b[^>]*>[\s\S]*$/gi, "").replace(/<(script|style|iframe|object|embed|svg|math|form|input|textarea|select|button|meta|link|base)\b[^>]*\/?>/gi, "");
+  if (!/<[a-z][\s\S]*>/i.test(input)) {
+    return `<div class="whitespace-pre-line">${escapeHtml(input)}</div>`;
+  }
+  const tagRe = /<(\/?)([a-z0-9-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
+  const openStack = [];
+  const out = [];
+  let lastIndex = 0;
+  let match;
+  while ((match = tagRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      out.push(escapeStrayAngleBrackets(input.slice(lastIndex, match.index)));
+    }
+    lastIndex = tagRe.lastIndex;
+    const closingSlash = match[1];
+    let tag = String(match[2]).toLowerCase();
+    const rawAttrs = match[3] || "";
+    const selfClosingSlash = match[4];
+    if (tag === "h1") {
+      tag = "h2";
+    }
+    if (!ALLOWED_ARTICLE_TAGS.has(tag)) {
+      continue;
+    }
+    if (closingSlash) {
+      if (VOID_ARTICLE_TAGS.has(tag)) continue;
+      let matchIdx = -1;
+      for (let i = openStack.length - 1; i >= 0; i--) {
+        if (openStack[i].sourceTag === tag) {
+          matchIdx = i;
+          break;
+        }
+      }
+      if (matchIdx === -1) {
+        continue;
+      }
+      while (openStack.length > matchIdx) {
+        const entry = openStack.pop();
+        out.push(entry.emittedClose);
+      }
+      continue;
+    }
+    if (VOID_ARTICLE_TAGS.has(tag)) {
+      out.push(`<${tag} />`);
+      continue;
+    }
+    if (selfClosingSlash === "/") {
+      continue;
+    }
+    if (tag === "a") {
+      const rawHref = extractAttrValue(rawAttrs, "href") || "";
+      const safeHref = sanitizeArticleHref(rawHref);
+      const rawTitle = extractAttrValue(rawAttrs, "title");
+      if (!safeHref) {
+        out.push(rawTitle ? `<span title="${escapeAttr(rawTitle)}">` : "<span>");
+        openStack.push({ sourceTag: "a", emittedClose: "</span>" });
+        continue;
+      }
+      const isExternal = /^https?:\/\//i.test(safeHref) && !/^https?:\/\/(www\.)?mpexamupdates\.in(\/|$)/i.test(safeHref);
+      const attrsOut = [`href="${escapeAttr(safeHref)}"`];
+      if (rawTitle) attrsOut.push(`title="${escapeAttr(rawTitle)}"`);
+      if (isExternal) {
+        attrsOut.push('target="_blank"', 'rel="noopener noreferrer"');
+      }
+      attrsOut.push('class="text-[#0f2b5b] font-semibold underline"');
+      out.push(`<a ${attrsOut.join(" ")}>`);
+      openStack.push({ sourceTag: "a", emittedClose: "</a>" });
+      continue;
+    }
+    if (tag === "table") {
+      out.push('<div class="overflow-x-auto my-3"><table class="w-full min-w-[420px] border-collapse border border-slate-300 text-xs sm:text-sm">');
+      openStack.push({ sourceTag: "table", emittedClose: "</table></div>" });
+      continue;
+    }
+    if (tag === "th" || tag === "td") {
+      const attrsOut = [
+        tag === "th" ? 'class="bg-slate-50 text-[#0f2b5b] font-bold p-2 border border-slate-300 text-left"' : 'class="p-2 border border-slate-300 align-top"'
+      ];
+      const colspan = extractAttrValue(rawAttrs, "colspan");
+      if (colspan && /^\d{1,2}$/.test(colspan)) attrsOut.push(`colspan="${colspan}"`);
+      const rowspan = extractAttrValue(rawAttrs, "rowspan");
+      if (rowspan && /^\d{1,2}$/.test(rowspan)) attrsOut.push(`rowspan="${rowspan}"`);
+      if (tag === "th") {
+        const scope = (extractAttrValue(rawAttrs, "scope") || "").toLowerCase();
+        if (ALLOWED_TABLE_SCOPES.has(scope)) attrsOut.push(`scope="${scope}"`);
+      }
+      out.push(`<${tag} ${attrsOut.join(" ")}>`);
+      openStack.push({ sourceTag: tag, emittedClose: `</${tag}>` });
+      continue;
+    }
+    if (tag === "h2") out.push('<h2 class="text-base font-bold text-[#0f2b5b] mt-4 mb-1.5">');
+    else if (tag === "h3" || tag === "h4") out.push(`<${tag} class="text-sm font-bold text-[#0f2b5b] mt-3 mb-1">`);
+    else if (tag === "ul") out.push('<ul class="list-disc pl-5 my-2 space-y-1">');
+    else if (tag === "ol") out.push('<ol class="list-decimal pl-5 my-2 space-y-1">');
+    else if (tag === "p") out.push('<p class="my-2">');
+    else if (tag === "blockquote") out.push('<blockquote class="border-l-4 border-slate-300 pl-3 my-2 text-slate-600">');
+    else out.push(`<${tag}>`);
+    openStack.push({ sourceTag: tag, emittedClose: `</${tag}>` });
+  }
+  if (lastIndex < input.length) {
+    out.push(escapeStrayAngleBrackets(input.slice(lastIndex)));
+  }
+  while (openStack.length > 0) {
+    out.push(openStack.pop().emittedClose);
+  }
+  return out.join("").trim();
+}
 function escapeHtml(str) {
   if (!str) return "";
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -1037,7 +1280,7 @@ function buildSharedShell(innerMainHtml, canonicalCategories) {
     </div>
   `;
 }
-function renderPostsListHtml(postsList, emptyText, limit = 40) {
+function renderPostsListHtml(postsList, emptyText, limit = 100) {
   if (postsList.length === 0) {
     return `<p class="text-slate-600 text-sm bg-white p-5 rounded-xl border border-slate-200">${escapeHtml(emptyText)}</p>`;
   }
@@ -1045,10 +1288,14 @@ function renderPostsListHtml(postsList, emptyText, limit = 40) {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       ${postsList.slice(0, limit).map((p) => {
     const cleanSlug = normalizePostSlug(p.slug);
+    const isPyq = p.postType === "previous_paper";
     const deadline = getDeadlineInfo(p.applicationLastDate, p.applicationStartDate);
-    const shortVacancy = p.vacancy ? truncateText(stripHtml(p.vacancy), 70) : "";
-    const shortQual = p.qualification ? truncateText(stripHtml(p.qualification), 90) : "";
-    const statusBadge = p.postType === "previous_paper" ? '<span class="text-blue-700 font-bold">\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u093E \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (PYQ)</span>' : deadline.isClosed ? '<span class="text-slate-600 font-semibold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : '<span class="text-emerald-700 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F (Active)</span>';
+    const realVacancy = isPyq ? "" : nonEmptyRealValue(p.vacancy);
+    const realQual = nonEmptyRealValue(p.qualification);
+    const realLastDate = isPyq ? "" : nonEmptyRealValue(p.applicationLastDate);
+    const shortVacancy = realVacancy ? truncateText(stripHtml(realVacancy), 70) : "";
+    const shortQual = realQual ? truncateText(stripHtml(realQual), 90) : "";
+    const statusBadge = isPyq ? '<span class="text-blue-700 font-bold">\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u093E \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (PYQ)</span>' : deadline.isClosed ? '<span class="text-slate-600 font-semibold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : '<span class="text-emerald-700 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F (Active)</span>';
     return `
           <article class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -1064,11 +1311,11 @@ function renderPostsListHtml(postsList, emptyText, limit = 40) {
             ${p.excerpt ? `<p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(
       truncateText(stripHtml(p.excerpt), 160)
     )}</p>` : ""}
-            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
-              ${shortVacancy ? `<span>\u0915\u0941\u0932 \u092A\u0926: <strong>${escapeHtml(shortVacancy)}</strong></span>` : ""}
-              ${shortQual ? `<span>\u092F\u094B\u0917\u094D\u092F\u0924\u093E: <strong>${escapeHtml(shortQual)}</strong></span>` : ""}
-              ${p.applicationLastDate ? `<span>\u0905\u0902\u0924\u093F\u092E \u0924\u093F\u0925\u093F: <strong class="text-red-700">${escapeHtml(p.applicationLastDate)}</strong></span>` : ""}
-            </div>
+            ${shortVacancy || shortQual || realLastDate ? `<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                    ${shortVacancy ? `<span>\u0915\u0941\u0932 \u092A\u0926: <strong>${escapeHtml(shortVacancy)}</strong></span>` : ""}
+                    ${shortQual ? `<span>${isPyq ? "\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0938\u094D\u0924\u0930" : "\u092F\u094B\u0917\u094D\u092F\u0924\u093E"}: <strong>${escapeHtml(shortQual)}</strong></span>` : ""}
+                    ${realLastDate ? `<span>\u0905\u0902\u0924\u093F\u092E \u0924\u093F\u0925\u093F: <strong class="text-red-700">${escapeHtml(realLastDate)}</strong></span>` : ""}
+                  </div>` : ""}
           </article>
         `;
   }).join("")}
@@ -1185,23 +1432,43 @@ var STATIC_PAGE_META = {
   },
   "privacy-policy": {
     title: "\u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F (Privacy Policy) | MP Exam Update",
-    description: "MP Exam Update \u0915\u0940 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F: \u0915\u0941\u0915\u0940\u091C\u093C, Google Analytics 4 \u0938\u0939\u092E\u0924\u093F \u0928\u093F\u092F\u0902\u0924\u094D\u0930\u0923, \u0924\u0943\u0924\u0940\u092F-\u092A\u0915\u094D\u0937 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u090F\u0935\u0902 \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E \u0921\u0947\u091F\u093E \u0938\u0941\u0930\u0915\u094D\u0937\u093E\u0964",
+    description: "MP Exam Update \u0915\u0940 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F: \u0915\u0941\u0915\u0940\u091C\u093C, Google Analytics 4 \u0938\u0939\u092E\u0924\u093F \u0928\u093F\u092F\u0902\u0924\u094D\u0930\u0923, Google AdSense \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u093F\u0924\u093E \u090F\u0935\u0902 \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E \u0921\u0947\u091F\u093E \u0938\u0941\u0930\u0915\u094D\u0937\u093E\u0964",
     schemaType: "WebPage",
     heading: "\u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F (Privacy Policy)",
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        MP Exam Update (mpexamupdates.in) \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E\u0913\u0902 \u0915\u0940 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0915\u093E \u0938\u092E\u094D\u092E\u093E\u0928 \u0915\u0930\u0924\u093E \u0939\u0948\u0964 \u0939\u092E \u0915\u093F\u0938\u0940 \u092D\u0940 \u0905\u092D\u094D\u092F\u0930\u094D\u0925\u0940 \u0938\u0947 \u0935\u094D\u092F\u0915\u094D\u0924\u093F\u0917\u0924 \u0906\u0935\u0947\u0926\u0928 \u0935\u093F\u0935\u0930\u0923, \u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u092F\u093E \u092D\u0941\u0917\u0924\u093E\u0928 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u0928\u0939\u0940\u0902 \u092E\u093E\u0902\u0917\u0924\u0947\u0964 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u0947 \u091F\u094D\u0930\u0948\u092B\u093C\u093F\u0915 \u0935\u093F\u0936\u094D\u0932\u0947\u0937\u0923 \u0939\u0947\u0924\u0941 Google Analytics \u090F\u0935\u0902 \u0938\u0939\u092E\u0924\u093F \u0906\u0927\u093E\u0930\u093F\u0924 \u0915\u0941\u0915\u0940\u091C\u093C \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u093F\u092F\u093E \u091C\u093E\u0924\u093E \u0939\u0948\u0964
+        <strong>MP Exam Update (mpexamupdates.in)</strong> \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E\u0913\u0902 \u0915\u0940 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0915\u093E \u0938\u092E\u094D\u092E\u093E\u0928 \u0915\u0930\u0924\u093E \u0939\u0948\u0964 \u0939\u092E \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u092A\u093E\u0920\u0915\u094B\u0902 \u0938\u0947 \u0915\u094B\u0908 \u0928\u093E\u092E, \u092A\u0924\u093E, \u0906\u0927\u093E\u0930 \u0938\u0902\u0916\u094D\u092F\u093E, \u0930\u094B\u0932 \u0928\u0902\u092C\u0930, \u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u092F\u093E \u092D\u0941\u0917\u0924\u093E\u0928 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u0928\u0939\u0940\u0902 \u092E\u093E\u0902\u0917\u0924\u0947\u0964
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">1. Google Analytics 4 \u090F\u0935\u0902 \u0915\u0941\u0915\u0940 \u0938\u0939\u092E\u0924\u093F</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u0947 \u092A\u094D\u0930\u0926\u0930\u094D\u0936\u0928 \u0914\u0930 \u0932\u094B\u0915\u092A\u094D\u0930\u093F\u092F \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u094B\u0902 \u0915\u094B \u0938\u092E\u091D\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0939\u092E Google Analytics 4 (GA4) \u090F\u0935\u0902 Google Consent Mode v2 \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964 \u0906\u092A \u0938\u093E\u0907\u091F \u0915\u0947 \u092B\u093C\u0942\u091F\u0930 \u092E\u0947\u0902 \u092E\u094C\u091C\u0942\u0926 \u0915\u0941\u0915\u0940 \u0938\u0947\u091F\u093F\u0902\u0917\u094D\u0938 \u0938\u0947 \u0915\u093F\u0938\u0940 \u092D\u0940 \u0938\u092E\u092F \u091F\u094D\u0930\u0948\u0915\u093F\u0902\u0917 \u0915\u094B \u0905\u0938\u094D\u0935\u0940\u0915\u093E\u0930 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">2. \u0924\u0943\u0924\u0940\u092F-\u092A\u0915\u094D\u0937 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u090F\u0935\u0902 DART \u0915\u0941\u0915\u0940\u091C\u093C</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u092A\u094D\u0930\u0926\u0930\u094D\u0936\u093F\u0924 \u0939\u094B\u0928\u0947 \u092A\u0930 Google \u0938\u0939\u093F\u0924 \u0924\u0943\u0924\u0940\u092F-\u092A\u0915\u094D\u0937 \u0935\u093F\u0915\u094D\u0930\u0947\u0924\u093E \u0915\u0941\u0915\u0940\u091C\u093C \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E Google Ad Settings \u092A\u0930 \u091C\u093E\u0915\u0930 \u0935\u094D\u092F\u0915\u094D\u0924\u093F\u0917\u0924 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928\u094B\u0902 \u0938\u0947 \u0911\u092A\u094D\u091F-\u0906\u0909\u091F \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">3. \u0938\u094D\u0925\u093E\u0928\u0940\u092F \u092C\u094D\u0930\u093E\u0909\u091C\u093C\u0930 \u0938\u094D\u091F\u094B\u0930\u0947\u091C</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0906\u092A\u0915\u0947 \u0926\u094D\u0935\u093E\u0930\u093E \u0938\u0939\u0947\u091C\u0940 \u0917\u0908 \u0928\u094C\u0915\u0930\u093F\u092F\u093E\u0902 (Bookmarks) \u0914\u0930 \u0915\u0941\u0915\u0940 \u092A\u094D\u0930\u093E\u0925\u092E\u093F\u0915\u0924\u093E\u090F\u0902 \u0915\u0947\u0935\u0932 \u0906\u092A\u0915\u0947 \u0905\u092A\u0928\u0947 \u092C\u094D\u0930\u093E\u0909\u091C\u093C\u0930 \u0915\u0947 Local Storage \u092E\u0947\u0902 \u0930\u0939\u0924\u0940 \u0939\u0948\u0902\u0964
       </p>
     `
   },
   "terms-and-conditions": {
     title: "\u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902 (Terms & Conditions) | MP Exam Update",
-    description: "MP Exam Update \u092A\u094B\u0930\u094D\u091F\u0932 \u0915\u0947 \u0909\u092A\u092F\u094B\u0917 \u0938\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902, \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0928\u0940\u0924\u093F \u0914\u0930 \u092C\u094C\u0926\u094D\u0927\u093F\u0915 \u0938\u0902\u092A\u0926\u093E \u0926\u093F\u0936\u093E\u0928\u093F\u0930\u094D\u0926\u0947\u0936\u0964",
+    description: "MP Exam Update \u092A\u094B\u0930\u094D\u091F\u0932 \u0915\u0947 \u0909\u092A\u092F\u094B\u0917 \u0938\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902, \u0915\u0949\u092A\u0940\u0930\u093E\u0907\u091F \u0939\u091F\u093E\u0928\u0947 \u0915\u0940 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E (DMCA) \u0914\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0928\u0940\u0924\u093F\u0964",
     schemaType: "WebPage",
     heading: "\u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902 (Terms & Conditions)",
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
         mpexamupdates.in \u092A\u0930 \u0909\u092A\u0932\u092C\u094D\u0927 \u0938\u092D\u0940 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u0915\u0947\u0935\u0932 \u0936\u0948\u0915\u094D\u0937\u0923\u093F\u0915 \u0935 \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0938\u0942\u091A\u0928\u093E \u0909\u0926\u094D\u0926\u0947\u0936\u094D\u092F \u0915\u0947 \u0932\u093F\u090F \u0939\u0948\u0964 \u0906\u0935\u0947\u0926\u0928 \u0915\u0930\u0928\u0947 \u0938\u0947 \u092A\u0939\u0932\u0947 \u0905\u092D\u094D\u092F\u0930\u094D\u0925\u093F\u092F\u094B\u0902 \u0915\u094B \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0935\u093F\u092D\u093E\u0917 \u0915\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u090F\u0935\u0902 \u092E\u0942\u0932 \u0905\u0927\u093F\u0938\u0942\u091A\u0928\u093E \u092A\u0940\u0921\u0940\u090F\u092B \u0915\u0940 \u092A\u0941\u0937\u094D\u091F\u093F \u0915\u0930\u0928\u093E \u0905\u0928\u093F\u0935\u093E\u0930\u094D\u092F \u0939\u0948\u0964
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">\u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0909\u092A\u092F\u094B\u0917 \u090F\u0935\u0902 \u092C\u093E\u0939\u0930\u0940 \u0932\u093F\u0902\u0915</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0935 \u0906\u0935\u0947\u0926\u0928 \u0932\u093F\u0902\u0915 \u092A\u093E\u0920\u0915\u094B\u0902 \u0915\u0940 \u0938\u0941\u0935\u093F\u0927\u093E \u0939\u0947\u0924\u0941 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0938\u0930\u0915\u093E\u0930\u0940 \u092A\u094B\u0930\u094D\u091F\u0932\u094B\u0902 \u092A\u0930 \u0932\u0947 \u091C\u093E\u0924\u0947 \u0939\u0948\u0902\u0964 \u0915\u093F\u0938\u0940 \u092D\u0940 \u0924\u0943\u0924\u0940\u092F-\u092A\u0915\u094D\u0937 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0915\u0940 \u0928\u0940\u0924\u093F\u092F\u094B\u0902 \u0915\u0947 \u0932\u093F\u090F MP Exam Update \u0909\u0924\u094D\u0924\u0930\u0926\u093E\u092F\u0940 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">\u0915\u0949\u092A\u0940\u0930\u093E\u0907\u091F \u090F\u0935\u0902 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0939\u091F\u093E\u0928\u0947 \u0915\u093E \u0905\u0928\u0941\u0930\u094B\u0927 (Copyright / DMCA)</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0939\u092E \u092C\u094C\u0926\u094D\u0927\u093F\u0915 \u0938\u0902\u092A\u0926\u093E \u0905\u0927\u093F\u0915\u093E\u0930\u094B\u0902 \u0915\u093E \u0938\u092E\u094D\u092E\u093E\u0928 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964 \u092F\u0926\u093F \u0906\u092A\u0915\u094B \u0932\u0917\u0924\u093E \u0939\u0948 \u0915\u093F \u092A\u094B\u0930\u094D\u091F\u0932 \u092A\u0930 \u0915\u093F\u0938\u0940 \u0932\u093F\u0902\u0915, \u0938\u0902\u0926\u0930\u094D\u092D \u092F\u093E \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0938\u0947 \u0906\u092A\u0915\u0947 \u0915\u0949\u092A\u0940\u0930\u093E\u0907\u091F \u0915\u093E \u0909\u0932\u094D\u0932\u0902\u0918\u0928 \u0939\u0941\u0906 \u0939\u0948, \u0924\u094B \u0915\u0943\u092A\u092F\u093E <a href="/contact" class="text-blue-700 underline">\u0938\u0902\u092A\u0930\u094D\u0915 \u092A\u0943\u0937\u094D\u0920</a> \u092A\u0930 \u092E\u0942\u0932 \u0938\u094D\u0935\u093E\u092E\u093F\u0924\u094D\u0935 \u0935\u093F\u0935\u0930\u0923 \u0915\u0947 \u0938\u093E\u0925 \u0938\u0942\u091A\u0928\u093E \u0926\u0947\u0902; \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u0909\u092A\u0930\u093E\u0902\u0924 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0915\u094B \u0936\u0940\u0918\u094D\u0930 \u0938\u0902\u0936\u094B\u0927\u093F\u0924 \u092F\u093E \u0939\u091F\u093E \u0926\u093F\u092F\u093E \u091C\u093E\u090F\u0917\u093E\u0964
       </p>
     `
   },
@@ -1212,7 +1479,10 @@ var STATIC_PAGE_META = {
     heading: "\u0935\u0948\u0927\u093E\u0928\u093F\u0915 \u0905\u0938\u094D\u0935\u0940\u0915\u0930\u0923 (Disclaimer)",
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        MP Exam Update (mpexamupdates.in) \u0915\u093E \u0915\u093F\u0938\u0940 \u092D\u0940 \u0915\u0947\u0902\u0926\u094D\u0930 \u092F\u093E \u0930\u093E\u091C\u094D\u092F \u0938\u0930\u0915\u093E\u0930, MPPSC, MPESB (\u0935\u094D\u092F\u093E\u092A\u092E), \u0930\u0947\u0932\u0935\u0947, SSC \u092F\u093E \u0915\u093F\u0938\u0940 \u092D\u0940 \u0938\u0930\u0915\u093E\u0930\u0940 \u092A\u094D\u0930\u093E\u0927\u093F\u0915\u0930\u0923 \u0938\u0947 \u0915\u094B\u0908 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0938\u0902\u092C\u0902\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0938\u092D\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0932\u094B\u0917\u094B, \u0928\u093E\u092E \u0914\u0930 \u092A\u0940\u0921\u0940\u090F\u092B \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0909\u0928\u0915\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0935\u093F\u092D\u093E\u0917\u094B\u0902 \u0915\u0940 \u0938\u0902\u092A\u0924\u094D\u0924\u093F \u0939\u0948\u0902\u0964
+        <strong>MP Exam Update (mpexamupdates.in)</strong> \u090F\u0915 \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0936\u0948\u0915\u094D\u0937\u0923\u093F\u0915 \u0935 \u0930\u094B\u091C\u0917\u093E\u0930 \u0938\u0942\u091A\u0928\u093E \u092A\u094B\u0930\u094D\u091F\u0932 \u0939\u0948\u0964 \u0907\u0938\u0915\u093E \u0915\u093F\u0938\u0940 \u092D\u0940 \u0915\u0947\u0902\u0926\u094D\u0930 \u092F\u093E \u0930\u093E\u091C\u094D\u092F \u0938\u0930\u0915\u093E\u0930, MPPSC, MPESB (\u0935\u094D\u092F\u093E\u092A\u092E), \u0930\u0947\u0932\u0935\u0947, SSC, UPSC \u092F\u093E \u0915\u093F\u0938\u0940 \u092D\u0940 \u0938\u0930\u0915\u093E\u0930\u0940 \u092A\u094D\u0930\u093E\u0927\u093F\u0915\u0930\u0923 \u0938\u0947 \u0915\u094B\u0908 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0938\u0902\u092C\u0902\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964
+      </p>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        \u0938\u092D\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0932\u094B\u0917\u094B, \u0928\u093E\u092E, \u0928\u093F\u092F\u092E\u092A\u0941\u0938\u094D\u0924\u093F\u0915\u093E\u090F\u0902 \u0914\u0930 \u092A\u0940\u0921\u0940\u090F\u092B \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0909\u0928\u0915\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0935\u093F\u092D\u093E\u0917\u094B\u0902 \u0915\u0940 \u0938\u0902\u092A\u0924\u094D\u0924\u093F \u0939\u0948\u0902\u0964 \u0939\u092E \u0915\u093F\u0938\u0940 \u092D\u0940 \u092D\u0930\u094D\u0924\u0940 \u092E\u0947\u0902 \u0906\u0935\u0947\u0926\u0928 \u0938\u094D\u0935\u0940\u0915\u093E\u0930 \u0928\u0939\u0940\u0902 \u0915\u0930\u0924\u0947, \u0915\u094B\u0908 \u0936\u0941\u0932\u094D\u0915 \u0928\u0939\u0940\u0902 \u0932\u0947\u0924\u0947 \u0914\u0930 \u091A\u092F\u0928 \u0915\u093E \u0915\u094B\u0908 \u0926\u093E\u0935\u093E \u0928\u0939\u0940\u0902 \u0915\u0930\u0924\u0947\u0964 \u0906\u0935\u0947\u0926\u0928 \u0938\u0947 \u092A\u0939\u0932\u0947 \u0938\u0926\u0948\u0935 \u092E\u0942\u0932 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0935\u093F\u091C\u094D\u091E\u092A\u094D\u0924\u093F \u0915\u0940 \u092A\u0941\u0937\u094D\u091F\u093F \u0915\u0930\u0947\u0902\u0964
       </p>
     `
   },
@@ -1223,8 +1493,13 @@ var STATIC_PAGE_META = {
     heading: "\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0928\u0940\u0924\u093F (Advertisement Policy)",
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        \u0939\u092E \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u0914\u0930 \u091B\u093E\u0924\u094D\u0930-\u0939\u093F\u0924\u0948\u0937\u0940 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0928\u0940\u0924\u093F \u0915\u093E \u092A\u093E\u0932\u0928 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0938\u094D\u092A\u0937\u094D\u091F \u0930\u0942\u092A \u0938\u0947 \u091A\u093F\u0939\u094D\u0928\u093F\u0924 \u0939\u094B\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0935 \u0906\u0935\u0947\u0926\u0928 \u092C\u091F\u0928 \u0938\u0947 \u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0926\u0942\u0930\u0940 \u092A\u0930 \u0930\u0916\u0947 \u091C\u093E\u0924\u0947 \u0939\u0948\u0902\u0964
+        \u0939\u092E \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u0914\u0930 \u091B\u093E\u0924\u094D\u0930-\u0939\u093F\u0924\u0948\u0937\u0940 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0928\u0940\u0924\u093F \u0915\u093E \u092A\u093E\u0932\u0928 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u092A\u094B\u0930\u094D\u091F\u0932 \u0915\u0947 \u0938\u0930\u094D\u0935\u0930 \u090F\u0935\u0902 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0938\u0902\u091A\u093E\u0932\u0928 \u0915\u094B \u0938\u0939\u092F\u094B\u0917 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0926\u093F\u0916\u093E\u090F \u091C\u093E\u0924\u0947 \u0939\u0948\u0902\u0964
       </p>
+      <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1.5">
+        <li>\u0938\u092D\u0940 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0938\u094D\u092A\u0937\u094D\u091F \u0930\u0942\u092A \u0938\u0947 "Advertisement / \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928" \u0915\u0947 \u0930\u0942\u092A \u092E\u0947\u0902 \u091A\u093F\u0939\u094D\u0928\u093F\u0924 \u0939\u094B\u0924\u0947 \u0939\u0948\u0902\u0964</li>
+        <li>\u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u090F\u0935\u0902 \u0906\u0935\u0947\u0926\u0928 \u092C\u091F\u0928 \u0938\u0947 \u092A\u0930\u094D\u092F\u093E\u092A\u094D\u0924 \u0926\u0942\u0930\u0940 \u0930\u0916\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948 \u0924\u093E\u0915\u093F \u092A\u093E\u0920\u0915\u094B\u0902 \u0915\u094B \u0915\u094B\u0908 \u092D\u094D\u0930\u092E \u0928 \u0939\u094B\u0964</li>
+        <li>\u092D\u094D\u0930\u093E\u092E\u0915, \u0905\u0935\u0948\u0927, \u0938\u091F\u094D\u091F\u0947\u092C\u093E\u091C\u0940 \u092F\u093E \u091B\u093E\u0924\u094D\u0930-\u0935\u093F\u0930\u094B\u0927\u0940 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928\u094B\u0902 \u0915\u0940 \u0905\u0928\u0941\u092E\u0924\u093F \u0928\u0939\u0940\u0902 \u0939\u0948\u0964</li>
+      </ul>
     `
   }
 };
@@ -1273,7 +1548,7 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
   const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
   const isPyq = post.postType === "previous_paper";
   const cleanSummary = truncateText(
-    post.metaDescription || post.excerpt || stripHtml(post.content) || `${post.titleHindi || post.title} - ${post.organization || "MP Exam Update"} \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u093E\u0928\u0915\u093E\u0930\u0940, \u092A\u093E\u0924\u094D\u0930\u0924\u093E \u090F\u0935\u0902 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0932\u093F\u0902\u0915\u0964`,
+    post.metaDescription || post.seoDescription || post.excerpt || stripHtml(post.content) || `${post.titleHindi || post.title} - ${post.organization || "MP Exam Update"} \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u093E\u0928\u0915\u093E\u0930\u0940, \u092A\u093E\u0924\u094D\u0930\u0924\u093E \u090F\u0935\u0902 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0932\u093F\u0902\u0915\u0964`,
     160
   );
   const matchedCat = canonicalCategories.find(
@@ -1362,23 +1637,38 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
   }
   const relatedPosts = getRelevantRelatedPosts(post, allPublishedPosts, 6);
   const officialSource = safeExternalUrl(post.officialSourceUrl || post.officialWebsite);
-  const applyUrl = safeExternalUrl(post.applyLink);
+  const applyUrl = isPyq ? "" : safeExternalUrl(post.applyLink);
   const notifUrl = safeExternalUrl(post.notificationPdf || post.notificationLink);
   const admitUrl = safeExternalUrl(post.admitCardLink);
   const resultUrl = safeExternalUrl(post.resultLink);
   const answerKeyUrl = safeExternalUrl(post.answerKeyLink);
   const officialSiteUrl = safeExternalUrl(post.officialWebsite);
+  const realVacancy = isPyq ? "" : nonEmptyRealValue(post.vacancy);
+  const realQualification = nonEmptyRealValue(post.qualification);
+  const realAgeLimit = isPyq ? "" : nonEmptyRealValue(post.ageLimit);
+  const realSalary = isPyq ? "" : nonEmptyRealValue(post.salary);
+  const realStartDate = isPyq ? "" : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq ? "" : nonEmptyRealValue(post.applicationLastDate);
+  const realExamDate = nonEmptyRealValue(post.examDate);
+  const realFee = isPyq ? "" : nonEmptyRealValue(post.applicationFee);
+  const realHowToApply = isPyq ? "" : nonEmptyRealValue(post.howToApply);
   const summaryRows = [];
   if (post.organization) summaryRows.push(["\u0935\u093F\u092D\u093E\u0917 / \u0906\u092F\u094B\u0917 (Organization)", post.organization]);
   summaryRows.push(["\u0936\u094D\u0930\u0947\u0923\u0940 (Category)", catName]);
-  if (post.vacancy) summaryRows.push(["\u0915\u0941\u0932 \u092A\u0926 (Vacancy)", post.vacancy]);
-  if (post.qualification) summaryRows.push(["\u0936\u0948\u0915\u094D\u0937\u0923\u093F\u0915 \u092F\u094B\u0917\u094D\u092F\u0924\u093E (Qualification)", post.qualification]);
-  if (post.ageLimit) summaryRows.push(["\u0906\u092F\u0941 \u0938\u0940\u092E\u093E (Age Limit)", post.ageLimit]);
-  if (post.salary) summaryRows.push(["\u0935\u0947\u0924\u0928\u092E\u093E\u0928 (Salary)", post.salary]);
-  if (post.applicationStartDate) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u092A\u094D\u0930\u093E\u0930\u0902\u092D \u0924\u093F\u0925\u093F", post.applicationStartDate]);
-  if (post.applicationLastDate) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u0905\u0902\u0924\u093F\u092E \u0924\u093F\u0925\u093F", post.applicationLastDate]);
-  if (post.examDate) summaryRows.push(["\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u093F\u0925\u093F (Exam Date)", post.examDate]);
-  if (post.applicationFee) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u0936\u0941\u0932\u094D\u0915 (Fee)", post.applicationFee]);
+  if (isPyq) {
+    summaryRows.push(["\u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u092A\u094D\u0930\u0915\u093E\u0930 (Resource Type)", "\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u093E \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (Previous Year Question Paper)"]);
+    if (realQualification) summaryRows.push(["\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0938\u094D\u0924\u0930 / \u092F\u094B\u0917\u094D\u092F\u0924\u093E", realQualification]);
+    if (realExamDate) summaryRows.push(["\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u093F\u0925\u093F (Exam Date)", realExamDate]);
+  } else {
+    if (realVacancy) summaryRows.push(["\u0915\u0941\u0932 \u092A\u0926 (Vacancy)", realVacancy]);
+    if (realQualification) summaryRows.push(["\u0936\u0948\u0915\u094D\u0937\u0923\u093F\u0915 \u092F\u094B\u0917\u094D\u092F\u0924\u093E (Qualification)", realQualification]);
+    if (realAgeLimit) summaryRows.push(["\u0906\u092F\u0941 \u0938\u0940\u092E\u093E (Age Limit)", realAgeLimit]);
+    if (realSalary) summaryRows.push(["\u0935\u0947\u0924\u0928\u092E\u093E\u0928 (Salary)", realSalary]);
+    if (realStartDate) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u092A\u094D\u0930\u093E\u0930\u0902\u092D \u0924\u093F\u0925\u093F", realStartDate]);
+    if (realLastDate) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u0905\u0902\u0924\u093F\u092E \u0924\u093F\u0925\u093F", realLastDate]);
+    if (realExamDate) summaryRows.push(["\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u093F\u0925\u093F (Exam Date)", realExamDate]);
+    if (realFee) summaryRows.push(["\u0906\u0935\u0947\u0926\u0928 \u0936\u0941\u0932\u094D\u0915 (Fee)", realFee]);
+  }
   const articleHtml = buildSharedShell(
     `
       <nav aria-label="Breadcrumb" class="text-xs text-slate-500">
@@ -1398,6 +1688,10 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
           ${post.title && post.titleHindi && post.title !== post.titleHindi ? `<p class="text-sm font-medium text-slate-600">${escapeHtml(post.title)}</p>` : ""}
           ${post.excerpt ? `<p class="text-sm text-slate-700 leading-relaxed pt-1">${escapeHtml(stripHtml(post.excerpt))}</p>` : ""}
         </header>
+
+        ${isPyq ? `<div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs sm:text-sm text-slate-800">
+                 <strong>\u0905\u0927\u094D\u092F\u092F\u0928 \u0938\u0902\u0926\u0930\u094D\u092D \u0938\u0942\u091A\u0928\u093E:</strong> \u092F\u0939 \u092A\u0943\u0937\u094D\u0920 \u0905\u092D\u094D\u092F\u0930\u094D\u0925\u093F\u092F\u094B\u0902 \u0915\u0940 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u0948\u092F\u093E\u0930\u0940 \u0939\u0947\u0924\u0941 \u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 \u0915\u0940 \u0938\u0902\u0930\u091A\u0928\u093E, \u092A\u093E\u0920\u094D\u092F\u0915\u094D\u0930\u092E \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0948\u091F\u0930\u094D\u0928 \u092A\u094D\u0930\u0926\u093E\u0928 \u0915\u0930\u0924\u093E \u0939\u0948\u0964 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 \u0935 \u0909\u0924\u094D\u0924\u0930 \u0915\u0941\u0902\u091C\u0940 \u0915\u0947 \u0932\u093F\u090F \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0906\u092F\u094B\u0917/\u092C\u094B\u0930\u094D\u0921 \u0915\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0926\u0947\u0916\u0947\u0902\u0964
+               </div>` : ""}
 
         ${summaryRows.length > 0 ? `
           <section class="overflow-x-auto">
@@ -1420,16 +1714,16 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
         ${post.content ? `
           <section class="space-y-2">
             <h2 class="text-base font-bold text-slate-900">\u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 (Detailed Overview)</h2>
-            <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(
-      stripHtml(post.content)
+            <div class="article-prose text-xs sm:text-sm text-slate-700 leading-relaxed">${sanitizeArticleHtml(
+      post.content
     )}</div>
           </section>
         ` : ""}
 
-        ${post.selectionProcess ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u091A\u092F\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E (Selection Process)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.selectionProcess)}</p></section>` : ""}
-        ${post.examPattern ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0948\u091F\u0930\u094D\u0928 (Exam Pattern)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.examPattern)}</p></section>` : ""}
-        ${post.syllabus ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u092A\u093E\u0920\u094D\u092F\u0915\u094D\u0930\u092E (Syllabus)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.syllabus)}</p></section>` : ""}
-        ${post.howToApply ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u0906\u0935\u0947\u0926\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E (How to Apply)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.howToApply)}</p></section>` : ""}
+        ${!isPyq && nonEmptyRealValue(post.selectionProcess) ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u091A\u092F\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E (Selection Process)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.selectionProcess))}</p></section>` : ""}
+        ${nonEmptyRealValue(post.examPattern) ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0948\u091F\u0930\u094D\u0928 (Exam Pattern)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.examPattern))}</p></section>` : ""}
+        ${nonEmptyRealValue(post.syllabus) ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u092A\u093E\u0920\u094D\u092F\u0915\u094D\u0930\u092E (Syllabus)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.syllabus))}</p></section>` : ""}
+        ${realHowToApply ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">\u0906\u0935\u0947\u0926\u0928 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E (How to Apply)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(realHowToApply)}</p></section>` : ""}
 
         <section class="border-t border-slate-200 pt-4">
           <h2 class="text-base font-bold text-slate-900 mb-2">\u092E\u0939\u0924\u094D\u0935\u092A\u0942\u0930\u094D\u0923 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0932\u093F\u0902\u0915 (Official Links)</h2>
@@ -1622,6 +1916,7 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
         }
       }
     ];
+    const pyqPreviewPosts = publishedPosts.filter((p) => p.postType === "previous_paper").slice(0, 12);
     const homeHtml = buildSharedShell(
       `
         <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
@@ -1630,6 +1925,9 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
             MPPSC, MPESB (\u0935\u094D\u092F\u093E\u092A\u092E), \u090F\u092E\u092A\u0940 \u092A\u0941\u0932\u093F\u0938, \u0936\u093F\u0915\u094D\u0937\u0915 \u092D\u0930\u094D\u0924\u0940, \u0915\u0947\u0902\u0926\u094D\u0930 \u0938\u0930\u0915\u093E\u0930 \u0915\u0940 \u092D\u0930\u094D\u0924\u093F\u092F\u094B\u0902 (SSC, RRB, UPSC, Banking), \u092A\u094D\u0930\u0935\u0947\u0936 \u092A\u0924\u094D\u0930, \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0930\u093F\u0923\u093E\u092E \u090F\u0935\u0902 \u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930\u094B\u0902 \u0915\u0940 \u092A\u094D\u0930\u093E\u092E\u093E\u0923\u093F\u0915 \u091C\u093E\u0928\u0915\u093E\u0930\u0940\u0964
           </p>
           <div class="flex flex-wrap gap-2 pt-2">
+            <a href="/mp-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MP \u0938\u0930\u0915\u093E\u0930\u0940 \u0928\u094C\u0915\u0930\u0940</a>
+            <a href="/central-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">\u0915\u0947\u0902\u0926\u094D\u0930 \u0938\u0930\u0915\u093E\u0930 \u0928\u094C\u0915\u0930\u0940</a>
+            <a href="/exam-calendar" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930</a>
             ${canonicalCategories.map(
         (c) => `<a href="${escapeAttr(getCategoryHref(c.slug))}" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">${escapeHtml(
           c.nameHindi
@@ -1642,8 +1940,15 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
             <h2 class="text-xl font-bold text-slate-900">\u0928\u0935\u0940\u0928\u0924\u092E \u0938\u0930\u0915\u093E\u0930\u0940 \u0928\u094C\u0915\u0930\u093F\u092F\u093E\u0902 \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0905\u092A\u0921\u0947\u091F\u094D\u0938</h2>
             <a href="/jobs" class="text-sm font-bold text-blue-700 hover:underline">\u0938\u092D\u0940 \u092D\u0930\u094D\u0924\u093F\u092F\u093E\u0902 \u0926\u0947\u0916\u0947\u0902 \u2192</a>
           </div>
-          ${renderPostsListHtml(publishedPosts, "\u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 \u0915\u094B\u0908 \u0928\u0908 \u092A\u094B\u0938\u094D\u091F \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964", 24)}
+          ${renderPostsListHtml(publishedPosts, "\u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 \u0915\u094B\u0908 \u0928\u0908 \u092A\u094B\u0938\u094D\u091F \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964", 40)}
         </section>
+        ${pyqPreviewPosts.length > 0 ? `<section class="space-y-4">
+                 <div class="flex items-center justify-between">
+                   <h2 class="text-xl font-bold text-slate-900">\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (Previous Year Papers)</h2>
+                   <a href="/category/previous-papers" class="text-sm font-bold text-blue-700 hover:underline">\u0938\u092D\u0940 \u092A\u0947\u092A\u0930 \u0926\u0947\u0916\u0947\u0902 \u2192</a>
+                 </div>
+                 ${renderPostsListHtml(pyqPreviewPosts, "", 12)}
+               </section>` : ""}
       `,
       canonicalCategories
     );
@@ -1711,8 +2016,10 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
     const matchingPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, cat, canonicalSlug));
     const catUrl = `${BASE_URL}/category/${canonicalSlug}`;
     const label = formatCategoryLabel(cat.nameHindi, cat.nameEnglish);
-    const title = `${label} \u092D\u0930\u094D\u0924\u0940 \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0905\u092A\u0921\u0947\u091F | MP Exam Update`;
-    const description = truncateText(
+    const isMpesbHub = canonicalSlug === "mpesb";
+    const isPyqHub = canonicalSlug === "previous-papers";
+    const title = isMpesbHub ? "MP Vyapam (MPESB) 2027 \u2014 Latest Vacancy, Admit Card, Results & Old Papers | MP Exam Update" : isPyqHub ? "\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (Previous Year Papers) \u2014 MPPSC, MPESB, MP Police, CTET, SSC | MP Exam Update" : `${label} \u092D\u0930\u094D\u0924\u0940 \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0905\u092A\u0921\u0947\u091F | MP Exam Update`;
+    const description = isMpesbHub ? "MP Vyapam (MPESB) 2027 \u0915\u0940 \u0928\u0935\u0940\u0928\u0924\u092E \u092D\u0930\u094D\u0924\u0940, \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930 2027, \u090F\u0921\u092E\u093F\u091F \u0915\u093E\u0930\u094D\u0921, \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0930\u093F\u0923\u093E\u092E, \u0909\u0924\u094D\u0924\u0930 \u0915\u0941\u0902\u091C\u0940 \u0914\u0930 \u092A\u0941\u0930\u093E\u0928\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930\u0964 \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0936\u0948\u0915\u094D\u0937\u0923\u093F\u0915 \u0938\u0942\u091A\u0928\u093E \u092A\u094B\u0930\u094D\u091F\u0932\u0964" : isPyqHub ? "MPPSC, MPESB (\u0935\u094D\u092F\u093E\u092A\u092E), MP Police, MPTET, CTET, SSC, Railway, Banking \u0914\u0930 UPSC \u0915\u0947 \u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0948\u091F\u0930\u094D\u0928 \u090F\u0915 \u0939\u0940 \u0938\u094D\u0925\u093E\u0928 \u092A\u0930\u0964" : truncateText(
       `${cat.description || cat.nameHindi}\u0964 ${label} \u0938\u0947 \u091C\u0941\u0921\u093C\u0940 \u0928\u0935\u0940\u0928\u0924\u092E \u0938\u0930\u0915\u093E\u0930\u0940 \u0928\u094C\u0915\u0930\u0940, \u092A\u094D\u0930\u0935\u0947\u0936 \u092A\u0924\u094D\u0930, \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u093F\u0925\u093F, \u0909\u0924\u094D\u0924\u0930 \u0915\u0941\u0902\u091C\u0940 \u090F\u0935\u0902 \u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930\u0964`,
       160
     );
@@ -1720,7 +2027,7 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
     const catSchema = {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
-      name: `${label} \u092D\u0930\u094D\u0924\u0940 \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0905\u092A\u0921\u0947\u091F`,
+      name: isMpesbHub ? "MP Vyapam (MPESB) 2027 \u2014 Latest Vacancy, Admit Card, Results & Old Papers" : label,
       description,
       url: catUrl,
       breadcrumb: {
@@ -1732,6 +2039,19 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
         ]
       }
     };
+    const hubExtraHtml = isMpesbHub ? `<div class="flex flex-wrap gap-2 pt-2">
+           <a href="/category/exam-calendar" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPESB \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930 2027</a>
+           <a href="/category/previous-papers" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">\u092A\u0941\u0930\u093E\u0928\u0947 \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (Old Papers)</a>
+           <a href="/admit-cards" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">\u090F\u0921\u092E\u093F\u091F \u0915\u093E\u0930\u094D\u0921</a>
+           <a href="/results" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0930\u093F\u0923\u093E\u092E</a>
+         </div>
+         <p class="text-xs text-slate-500 pt-1">\u0928\u094B\u091F: \u092F\u0939 MPESB (\u0935\u094D\u092F\u093E\u092A\u092E) \u0915\u0940 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0935\u0947\u092C\u0938\u093E\u0907\u091F \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0928\u093F\u092F\u092E\u092A\u0941\u0938\u094D\u0924\u093F\u0915\u093E \u090F\u0935\u0902 \u0906\u0935\u0947\u0926\u0928 \u0915\u0947 \u0932\u093F\u090F <a href="https://esb.mp.gov.in" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline">esb.mp.gov.in</a> \u0926\u0947\u0916\u0947\u0902\u0964</p>` : isPyqHub ? `<div class="flex flex-wrap gap-2 pt-2">
+             <a href="/category/mppsc" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPPSC</a>
+             <a href="/category/mpesb" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPESB / \u0935\u094D\u092F\u093E\u092A\u092E</a>
+             <a href="/category/mp-police" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MP Police</a>
+             <a href="/category/teacher-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPTET / CTET</a>
+             <a href="/central-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">SSC / Railway / Banking</a>
+           </div>` : "";
     const catHtml = buildSharedShell(
       `
         <nav aria-label="Breadcrumb" class="text-xs text-slate-500">
@@ -1740,12 +2060,18 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
           <span>${escapeHtml(label)}</span>
         </nav>
         <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-2">
-          <h1 class="text-2xl sm:text-3xl font-black text-slate-900">${escapeHtml(label)}</h1>
-          <p class="text-slate-600 text-sm">${escapeHtml(cat.description || `${cat.nameHindi} \u0938\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0938\u0924\u094D\u092F\u093E\u092A\u093F\u0924 \u0905\u092A\u0921\u0947\u091F \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0938\u0942\u091A\u0928\u093E\u090F\u0902\u0964`)}</p>
+          <h1 class="text-2xl sm:text-3xl font-black text-slate-900">${escapeHtml(
+        isMpesbHub ? "MP Vyapam (MPESB) 2027 \u2014 \u092D\u0930\u094D\u0924\u0940, \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930, \u090F\u0921\u092E\u093F\u091F \u0915\u093E\u0930\u094D\u0921 \u090F\u0935\u0902 \u092A\u0941\u0930\u093E\u0928\u0947 \u092A\u0947\u092A\u0930" : label
+      )}</h1>
+          <p class="text-slate-600 text-sm">${escapeHtml(
+        isMpesbHub ? description : cat.description || `${cat.nameHindi} \u0938\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924 \u0938\u0924\u094D\u092F\u093E\u092A\u093F\u0924 \u0905\u092A\u0921\u0947\u091F \u090F\u0935\u0902 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0938\u0942\u091A\u0928\u093E\u090F\u0902\u0964`
+      )}</p>
+          ${hubExtraHtml}
         </section>
         ${renderPostsListHtml(
         matchingPosts,
-        `${cat.nameHindi} \u0936\u094D\u0930\u0947\u0923\u0940 \u092E\u0947\u0902 \u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 \u0915\u094B\u0908 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u092A\u094B\u0938\u094D\u091F \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0928\u0908 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0905\u0927\u093F\u0938\u0942\u091A\u0928\u093E \u091C\u093E\u0930\u0940 \u0939\u094B\u0924\u0947 \u0939\u0940 \u092F\u0939\u093E\u0901 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0915\u0940 \u091C\u093E\u090F\u0917\u0940\u0964`
+        `${cat.nameHindi} \u0936\u094D\u0930\u0947\u0923\u0940 \u092E\u0947\u0902 \u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u092E\u0947\u0902 \u0915\u094B\u0908 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u092A\u094B\u0938\u094D\u091F \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0928\u0908 \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u0905\u0927\u093F\u0938\u0942\u091A\u0928\u093E \u091C\u093E\u0930\u0940 \u0939\u094B\u0924\u0947 \u0939\u0940 \u092F\u0939\u093E\u0901 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0915\u0940 \u091C\u093E\u090F\u0917\u0940\u0964`,
+        120
       )}
       `,
       canonicalCategories
@@ -1997,9 +2323,35 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
 }
 
 // src/api/renderHandler.ts
-var CACHE_TTL_MS = 6e4;
+var CACHE_TTL_MS = 5 * 6e4;
 var cachedTemplateHtml = null;
 var cachedDataset = null;
+var inflightDatasetPromise = null;
+function resetRenderHandlerCache() {
+  cachedTemplateHtml = null;
+  cachedDataset = null;
+  inflightDatasetPromise = null;
+}
+function renderServiceUnavailableHtml(reason = "dataset") {
+  const detailHindi = reason === "post_lookup" ? "\u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u0938\u0947 \u0907\u0938 \u092A\u094B\u0938\u094D\u091F \u0915\u0940 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u0915\u0930\u0928\u0947 \u092E\u0947\u0902 \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0938\u092E\u0938\u094D\u092F\u093E \u0906\u0908 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0915\u0941\u091B \u0938\u092E\u092F \u092C\u093E\u0926 \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964" : "\u0921\u0947\u091F\u093E\u092C\u0947\u0938 \u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0935\u094D\u092F\u0938\u094D\u0924 \u0939\u0948 \u092F\u093E \u0915\u094B\u091F\u093E \u0938\u0940\u092E\u093E \u092A\u0930 \u092A\u0939\u0941\u0901\u091A \u0917\u0908 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0915\u0941\u091B \u0939\u0940 \u092E\u093F\u0928\u091F\u094B\u0902 \u092E\u0947\u0902 \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964";
+  return `<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>\u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 (503) | MP Exam Update</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="MP Exam Update \u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0925\u094B\u0921\u093C\u0940 \u0926\u0947\u0930 \u092C\u093E\u0926 \u092A\u0941\u0928\u0903 \u092A\u094D\u0930\u092F\u093E\u0938 \u0915\u0930\u0947\u0902\u0964" />
+  </head>
+  <body style="font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 32px 16px;">
+    <main style="max-width: 600px; margin: 48px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
+      <h1 style="margin: 0 0 12px; font-size: 22px; color: #0f2b5b;">\u0938\u0947\u0935\u093E \u0905\u0938\u094D\u0925\u093E\u092F\u0940 \u0930\u0942\u092A \u0938\u0947 \u0905\u0928\u0941\u092A\u0932\u092C\u094D\u0927 (503)</h1>
+      <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6; color: #334155;">${detailHindi}</p>
+      <p style="margin: 0; font-size: 13px; color: #64748b;">Service is temporarily unavailable due to a database limit or connection error. Please retry shortly.</p>
+    </main>
+  </body>
+</html>`;
+}
 function loadHtmlTemplate() {
   if (cachedTemplateHtml) return cachedTemplateHtml;
   const candidates = [
@@ -2019,42 +2371,90 @@ async function fetchLiveDataset(forceRefresh = false) {
   if (!forceRefresh && cachedDataset && Date.now() - cachedDataset.fetchedAt < CACHE_TTL_MS) {
     return { posts: cachedDataset.posts, categories: cachedDataset.categories };
   }
+  if (inflightDatasetPromise) {
+    return inflightDatasetPromise;
+  }
   const db = getSharedFirestore({ forceLongPolling: false });
   if (!db) {
+    if (cachedDataset) {
+      return { posts: cachedDataset.posts, categories: cachedDataset.categories };
+    }
     throw new Error("Firebase Firestore is not configured for SSR rendering.");
   }
-  const [postSnap, catSnap] = await Promise.all([
-    getDocs(query(collection(db, "posts"), where("status", "==", "published"))),
-    getDocs(collection(db, "categories"))
-  ]);
-  const posts = postSnap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((p) => p.status === "published" && typeof p.slug === "string" && p.slug.trim().length > 0);
-  posts.sort((a, b) => {
-    const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
-    const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
-    return dateB - dateA;
-  });
-  const firestoreCats = catSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
-  firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
-  const categories = firestoreCats.length > 0 ? firestoreCats : INITIAL_CATEGORIES;
-  cachedDataset = { posts, categories, fetchedAt: Date.now() };
-  return { posts, categories };
+  inflightDatasetPromise = (async () => {
+    try {
+      const [postSnap, catSnap] = await Promise.all([
+        getDocs(query(collection(db, "posts"), where("status", "==", "published"))),
+        getDocs(collection(db, "categories"))
+      ]);
+      const posts = postSnap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((p) => p.status === "published" && typeof p.slug === "string" && p.slug.trim().length > 0);
+      posts.sort((a, b) => {
+        const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
+        const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
+        return dateB - dateA;
+      });
+      const firestoreCats = catSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
+      const categories = firestoreCats.length > 0 ? firestoreCats : INITIAL_CATEGORIES;
+      cachedDataset = { posts, categories, fetchedAt: Date.now() };
+      return { posts, categories };
+    } catch (err) {
+      if (cachedDataset) {
+        console.warn("[API /render] Firestore fetch failed; serving stale cached dataset:", err);
+        return { posts: cachedDataset.posts, categories: cachedDataset.categories };
+      }
+      throw err;
+    } finally {
+      inflightDatasetPromise = null;
+    }
+  })();
+  return inflightDatasetPromise;
 }
-async function fetchSinglePublishedPostBySlug(slug) {
+var SAFE_FIRESTORE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+async function fetchSinglePublishedPostBySlug(rawSlug) {
+  const trimmed = String(rawSlug || "").trim();
+  const normalizedSlug = normalizePostSlug(trimmed);
   const db = getSharedFirestore({ forceLongPolling: false });
-  if (!db || !slug) return null;
+  if (!db || !normalizedSlug) {
+    return { status: "error", error: new Error("Firestore unavailable for single-post lookup.") };
+  }
   try {
     const q = query(
       collection(db, "posts"),
       where("status", "==", "published"),
-      where("slug", "==", slug),
+      where("slug", "==", normalizedSlug),
       fsLimit(1)
     );
     const snap = await getDocs(q);
-    if (snap.empty) return null;
-    const docSnap = snap.docs[0];
-    return { ...docSnap.data(), id: docSnap.id };
-  } catch {
-    return null;
+    if (!snap.empty) {
+      const docSnap = snap.docs[0];
+      const data = docSnap.data();
+      if (data?.status === "published" && typeof data.slug === "string" && data.slug.trim()) {
+        return { status: "found", post: { ...data, id: docSnap.id } };
+      }
+    }
+    const idCandidates = trimmed === normalizedSlug ? [trimmed] : [trimmed, normalizedSlug];
+    for (const candidateId of idCandidates) {
+      if (!SAFE_FIRESTORE_ID_RE.test(candidateId)) continue;
+      const idQuery = query(
+        collection(db, "posts"),
+        where("status", "==", "published"),
+        where("id", "==", candidateId),
+        fsLimit(1)
+      );
+      const idSnap = await getDocs(idQuery);
+      if (!idSnap.empty) {
+        const docSnap = idSnap.docs[0];
+        const data = docSnap.data();
+        if (data?.status === "published" && typeof data.slug === "string" && data.slug.trim()) {
+          return { status: "found", post: { ...data, id: docSnap.id } };
+        }
+      }
+    }
+    return { status: "not_found" };
+  } catch (error) {
+    console.error("[API /render] Single-post lookup failed:", error);
+    return { status: "error", error };
   }
 }
 function resolveRequestPath(req) {
@@ -2072,20 +2472,48 @@ function resolveRequestPath(req) {
   }
   return rawUrl || "/";
 }
-async function handler(req, res) {
+function sendServiceUnavailable(res, reason, retryAfterSec = 300) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Retry-After", String(retryAfterSec));
+  res.setHeader("X-MPExam-Route-Type", reason === "post_lookup" ? "transient_lookup_error" : "transient_backend_error");
+  return res.status(503).send(renderServiceUnavailableHtml(reason));
+}
+async function handleRenderRequest(req, res, deps) {
   try {
     const requestPath = resolveRequestPath(req);
-    const baseHtml = loadHtmlTemplate();
-    let { posts, categories } = await fetchLiveDataset(false);
+    const loadTemplate = deps?.loadTemplate || loadHtmlTemplate;
+    const fetchDataset = deps?.fetchDataset || fetchLiveDataset;
+    const fetchPostBySlug = deps?.fetchPostBySlug || fetchSinglePublishedPostBySlug;
+    const baseHtml = loadTemplate();
     const cleanPath = requestPath.replace(/^\/+/, "").replace(/\/+$/, "");
-    if (cleanPath.toLowerCase().startsWith("job/")) {
-      const targetSlug = normalizePostSlug(cleanPath.slice(4));
-      const inCache = posts.some((p) => normalizePostSlug(p.slug) === targetSlug || p.id === targetSlug);
+    const lowerPath = cleanPath.toLowerCase();
+    if (lowerPath === "admin" || lowerPath.startsWith("admin/") || lowerPath === "reset-password" || lowerPath.startsWith("reset-password/")) {
+      const shellResult = renderSsrRoute(requestPath, baseHtml, [], []);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("X-Robots-Tag", shellResult.robotsTag);
+      res.setHeader("Cache-Control", shellResult.cacheControl);
+      res.setHeader("X-MPExam-Route-Type", shellResult.routeType);
+      return res.status(shellResult.statusCode).send(shellResult.html);
+    }
+    let { posts, categories } = await fetchDataset(false);
+    if (lowerPath.startsWith("job/")) {
+      const rawTarget = cleanPath.slice(4).trim();
+      const targetSlug = normalizePostSlug(rawTarget);
+      const inCache = posts.some(
+        (p) => normalizePostSlug(p.slug) === targetSlug || p.id === rawTarget || p.id === targetSlug
+      );
       if (!inCache && targetSlug) {
-        const freshPost = await fetchSinglePublishedPostBySlug(targetSlug);
-        if (freshPost) {
-          posts = [freshPost, ...posts];
-          cachedDataset = { posts, categories, fetchedAt: Date.now() };
+        const lookup = await fetchPostBySlug(rawTarget);
+        if (lookup.status === "error") {
+          return sendServiceUnavailable(res, "post_lookup", 120);
+        }
+        if (lookup.status === "found") {
+          posts = [lookup.post, ...posts];
+          if (!deps?.fetchDataset) {
+            cachedDataset = { posts, categories, fetchedAt: Date.now() };
+          }
         }
       }
     }
@@ -2102,12 +2530,15 @@ async function handler(req, res) {
     return res.status(result.statusCode).send(result.html);
   } catch (error) {
     console.error("[API /render] SSR render failed:", error);
-    const fallbackHtml = loadHtmlTemplate();
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(200).send(fallbackHtml);
+    return sendServiceUnavailable(res, "dataset", 300);
   }
 }
+async function handler(req, res) {
+  return handleRenderRequest(req, res);
+}
 export {
-  handler as default
+  handler as default,
+  handleRenderRequest,
+  renderServiceUnavailableHtml,
+  resetRenderHandlerCache
 };

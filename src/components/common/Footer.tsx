@@ -198,34 +198,12 @@ export const Footer: React.FC<Props> = ({
             </ul>
           </div>
 
-          {/* Column 3: Exam Preparation Resources & Official Portals */}
+          {/* Column 3: Official Portals */}
           <div>
             <h3 className="text-white font-bold text-sm mb-3 pb-2 border-b border-slate-800">
-              अभ्यास एवं आधिकारिक पोर्टल
+              आधिकारिक पोर्टल
             </h3>
             <ul className="space-y-1.5 text-[13px] text-slate-300">
-              <li>
-                <a
-                  href="https://omrwallah.in/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
-                >
-                  <span className="leading-snug font-medium text-white">OMRWallah — OMR Practice</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://typingwallah.co.in/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-white flex items-center justify-between gap-2 py-1 transition-colors"
-                >
-                  <span className="leading-snug font-medium text-white">TypingWallah — Typing Test</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                </a>
-              </li>
               {(activeLinks.length > 0
                 ? activeLinks
                 : [

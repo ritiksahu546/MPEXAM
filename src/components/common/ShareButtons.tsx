@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { Share2, Check, Copy, MessageCircle, Send } from 'lucide-react';
 import { trackJobShare } from '../../utils/analytics';
+import { Post } from '../../types';
 
 interface Props {
   title: string;
   url: string;
   postSlug?: string;
+  post?: Post;
 }
 
-export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
+export const ShareButtons: React.FC<Props> = ({ title, url, postSlug, post }) => {
   const [copied, setCopied] = useState(false);
 
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
@@ -21,7 +23,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(`${title} - ${fullUrl}`);
       setCopied(true);
-      trackJobShare('copy_link', title, resolvedSlug);
+      trackJobShare('copy_link', title, resolvedSlug, post);
       setTimeout(() => setCopied(false), 2500);
     }
   };
@@ -33,7 +35,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
         text: title,
         url: fullUrl
       }).then(() => {
-        trackJobShare('native_share', title, resolvedSlug);
+        trackJobShare('native_share', title, resolvedSlug, post);
       }).catch(() => {});
     } else {
       handleCopy();
@@ -59,7 +61,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
           href={`https://api.whatsapp.com/send?text=${shareText}`}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackJobShare('whatsapp', title, resolvedSlug)}
+          onClick={() => trackJobShare('whatsapp', title, resolvedSlug, post)}
           className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <MessageCircle className="w-4 h-4" />
@@ -70,7 +72,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
           href={`https://t.me/share/url?url=${encodedUrl}&text=${shareText}`}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackJobShare('telegram', title, resolvedSlug)}
+          onClick={() => trackJobShare('telegram', title, resolvedSlug, post)}
           className="flex items-center justify-center gap-2 bg-sky-500 hover:bg-sky-600 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <Send className="w-4 h-4" />
@@ -81,7 +83,7 @@ export const ShareButtons: React.FC<Props> = ({ title, url, postSlug }) => {
           href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => trackJobShare('facebook', title, resolvedSlug)}
+          onClick={() => trackJobShare('facebook', title, resolvedSlug, post)}
           className="flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 text-white font-medium py-2 px-3 rounded-lg text-xs sm:text-sm transition-colors shadow-xs"
         >
           <span className="font-bold">f</span>

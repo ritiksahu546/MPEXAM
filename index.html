@@ -19,36 +19,45 @@
           path.indexOf('/admin/') === 0 ||
           path === '/reset-password' ||
           path.indexOf('/reset-password/') === 0 ||
+          path === '/login' ||
+          path.indexOf('/login/') === 0 ||
+          path === '/auth' ||
+          path.indexOf('/auth/') === 0 ||
           hash.indexOf('#admin') === 0 ||
           hash.indexOf('#/admin') === 0 ||
           hash.indexOf('#reset-password') === 0 ||
-          hash.indexOf('#/reset-password') === 0;
+          hash.indexOf('#/reset-password') === 0 ||
+          hash.indexOf('#login') === 0 ||
+          hash.indexOf('#/login') === 0;
 
         var consentPref = null;
         try {
           consentPref = window.localStorage.getItem('mp_cookie_consent_v1');
         } catch (e) {}
 
-        var analyticsDeclined = consentPref === 'declined';
-        if (isExcluded || analyticsDeclined) {
+        var analyticsAccepted = consentPref === 'accepted';
+        if (isExcluded || !analyticsAccepted) {
           window['ga-disable-' + GA_ID] = true;
         }
 
+        // Privacy-consistent opt-in Consent Mode v2:
+        // Default optional analytics_storage and all ad signals to denied until explicit consent.
         gtag('consent', 'default', {
-          analytics_storage: analyticsDeclined ? 'denied' : 'granted',
-          ad_storage: consentPref === 'accepted' ? 'granted' : 'denied',
-          ad_user_data: consentPref === 'accepted' ? 'granted' : 'denied',
-          ad_personalization: consentPref === 'accepted' ? 'granted' : 'denied'
+          analytics_storage: analyticsAccepted ? 'granted' : 'denied',
+          ad_storage: 'denied',
+          ad_user_data: 'denied',
+          ad_personalization: 'denied'
         });
 
         gtag('js', new Date());
 
-        if (!isExcluded && !analyticsDeclined) {
+        if (!isExcluded && analyticsAccepted) {
           window.__mpGaConfigured = true;
           gtag('config', GA_ID, {
             send_page_view: false,
             anonymize_ip: true,
-            allow_google_signals: consentPref === 'accepted'
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false
           });
         }
       })();
@@ -83,7 +92,7 @@
           document.title = 'Reset Password | MP Exam Update';
           if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow');
         } else if (path.indexOf('/job/') === 0 && (document.title || '').indexOf('404') !== -1) {
-          document.title = 'Loading… | MP Exam Update';
+          document.title = 'MP Exam Update';
           if (robotsMeta) robotsMeta.setAttribute('content', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
         }
       })();

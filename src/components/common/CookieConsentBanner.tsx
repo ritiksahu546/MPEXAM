@@ -86,7 +86,7 @@ export const CookieConsentBanner: React.FC<Props> = ({ currentRoute, onNavigate 
             )}
           </div>
           <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-            हम साइट ट्रैफिक समझने व उपयोगकर्ता अनुभव सुधारने के लिए बिना किसी व्यक्तिगत डेटा (PII) के <strong>Google Analytics 4</strong> का उपयोग करते हैं। आप कभी भी एनालिटिक्स कुकीज़ बंद कर सकते हैं।{' '}
+            हम साइट ट्रैफिक समझने व उपयोगकर्ता अनुभव सुधारने के लिए बिना किसी व्यक्तिगत डेटा (PII) के <strong>Google Analytics 4</strong> का उपयोग केवल आपकी अनुमति के बाद करते हैं। आप कभी भी एनालिटिक्स कुकीज़ बंद कर सकते हैं।{' '}
             <a
               href="/privacy-policy"
               onClick={(e) => {

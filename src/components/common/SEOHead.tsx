@@ -74,6 +74,10 @@ export const SEOHead: React.FC<SEOProps> = ({
       formattedTitle = `${formattedTitle} | MP Exam Update`;
     }
     document.title = formattedTitle;
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const normalizedPath = `/${(window.location.pathname || '/').replace(/^\/+/, '').replace(/\/+$/, '')}`.replace(/\/+/g, '/').toLowerCase() || '/';
+      document.documentElement.dataset.seoPath = normalizedPath;
+    }
 
     // Helper to set or create meta tag
     const setMeta = (attribute: string, attrValue: string, content: string) => {

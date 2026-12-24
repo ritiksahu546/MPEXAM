@@ -42,8 +42,6 @@ function loadTargetFirebaseConfig(mode: string) {
 const LEGACY_301_REDIRECTS: Record<string, string> = {
   '/admit-card': '/admit-cards',
   '/result': '/results',
-  '/job/ssc-je-recruitment-2026-apply-online': '/jobs',
-  '/job/ssc-chsl-recruitment-2026-apply-online': '/jobs',
 };
 
 function sitemapDevPlugin(): Plugin {

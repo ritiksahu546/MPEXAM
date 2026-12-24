@@ -420,6 +420,11 @@ function generateSitemapXml(posts = [], categories = [], baseUrl = DEFAULT_BASE_
   const admitCardPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, null, "admit-card"));
   const resultPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, null, "results"));
   const answerKeyPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, null, "answer-key"));
+  const mpHubPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, null, "sarkari-naukri"));
+  const centralHubPosts = publishedPosts.filter((p) => doesPostMatchCategory(p, null, "central-jobs"));
+  const calendarHubPosts = publishedPosts.filter(
+    (p) => Boolean((p.examDate || "").trim() || (p.applicationLastDate || "").trim()) || doesPostMatchCategory(p, null, "exam-calendar")
+  );
   const getLatestDateForPosts = (list) => {
     const dates = list.map((p) => formatDateToYMD(p.updatedAt || p.publishedAt || p.createdAt)).filter((d) => Boolean(d)).sort((a, b) => b.localeCompare(a));
     return dates[0];
@@ -427,9 +432,12 @@ function generateSitemapXml(posts = [], categories = [], baseUrl = DEFAULT_BASE_
   const staticPages = [
     { loc: `${normalizedBaseUrl}/`, lastmod: latestGlobalPostDate, changefreq: "hourly", priority: "1.0" },
     { loc: `${normalizedBaseUrl}/jobs`, lastmod: latestGlobalPostDate, changefreq: "daily", priority: "0.9" },
+    ...mpHubPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/mp-jobs`, lastmod: getLatestDateForPosts(mpHubPosts), changefreq: "daily", priority: "0.8" }] : [],
+    ...centralHubPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/central-jobs`, lastmod: getLatestDateForPosts(centralHubPosts), changefreq: "daily", priority: "0.8" }] : [],
     ...admitCardPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/admit-cards`, lastmod: getLatestDateForPosts(admitCardPosts), changefreq: "daily", priority: "0.9" }] : [],
     ...resultPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/results`, lastmod: getLatestDateForPosts(resultPosts), changefreq: "daily", priority: "0.9" }] : [],
     ...answerKeyPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/answer-keys`, lastmod: getLatestDateForPosts(answerKeyPosts), changefreq: "daily", priority: "0.8" }] : [],
+    ...calendarHubPosts.length > 0 ? [{ loc: `${normalizedBaseUrl}/exam-calendar`, lastmod: getLatestDateForPosts(calendarHubPosts), changefreq: "weekly", priority: "0.8" }] : [],
     { loc: `${normalizedBaseUrl}/categories`, lastmod: latestGlobalPostDate, changefreq: "weekly", priority: "0.8" },
     { loc: `${normalizedBaseUrl}/about`, lastmod: "2026-11-26", changefreq: "monthly", priority: "0.6" },
     { loc: `${normalizedBaseUrl}/contact`, lastmod: "2026-03-01", changefreq: "monthly", priority: "0.6" }
@@ -507,40 +515,64 @@ ${xmlUrls}
 }
 
 // src/services/sitemapFetcher.ts
+var SITEMAP_CACHE_TTL_MS = 10 * 60 * 1e3;
+var cachedSitemap = null;
+var inflightSitemap = null;
 async function getLiveSitemapResult(baseUrl = DEFAULT_BASE_URL) {
+  if (cachedSitemap && cachedSitemap.baseUrl === baseUrl && Date.now() - cachedSitemap.fetchedAt < SITEMAP_CACHE_TTL_MS) {
+    return cachedSitemap.result;
+  }
+  if (inflightSitemap && (!cachedSitemap || cachedSitemap.baseUrl === baseUrl)) {
+    return inflightSitemap;
+  }
   const db = getSharedFirestore({ forceLongPolling: false });
   if (!db) {
+    if (cachedSitemap && cachedSitemap.baseUrl === baseUrl) {
+      return cachedSitemap.result;
+    }
     throw new Error(
       `[SitemapFetcher] Firebase is not configured for project ${firebaseConfig.projectId || "(unknown)"}. Refusing to emit sample fallback URLs.`
     );
   }
-  try {
-    const postQuery = query(collection(db, "posts"), where("status", "==", "published"));
-    const postSnap = await getDocs(postQuery);
-    const firestorePosts = postSnap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((p) => p.status === "published" && typeof p.slug === "string" && p.slug.trim().length > 0);
-    firestorePosts.sort((a, b) => {
-      const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
-      const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
-      return dateB - dateA;
-    });
-    const catSnap = await getDocs(collection(db, "categories"));
-    const firestoreCats = catSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
-    firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
-    const categories = firestoreCats.length > 0 ? firestoreCats : INITIAL_CATEGORIES;
-    console.log(
-      `[SitemapFetcher] Queried live Firestore (${firebaseConfig.projectId}) successfully: ${firestorePosts.length} published posts, ${categories.length} categories.`
-    );
-    return {
-      xml: generateSitemapXml(firestorePosts, categories, baseUrl),
-      source: "firestore-live",
-      postsCount: firestorePosts.length,
-      categoriesCount: categories.length
-    };
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[SitemapFetcher] Live Firestore query failed for ${firebaseConfig.projectId}:`, err);
-    throw new Error(`Firestore live query failed for sitemap: ${errMsg}`);
-  }
+  inflightSitemap = (async () => {
+    try {
+      const [postSnap, catSnap] = await Promise.all([
+        getDocs(query(collection(db, "posts"), where("status", "==", "published"))),
+        getDocs(collection(db, "categories"))
+      ]);
+      const firestorePosts = postSnap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((p) => p.status === "published" && typeof p.slug === "string" && p.slug.trim().length > 0);
+      firestorePosts.sort((a, b) => {
+        const dateA = new Date(a.publishedAt || a.createdAt || 0).getTime();
+        const dateB = new Date(b.publishedAt || b.createdAt || 0).getTime();
+        return dateB - dateA;
+      });
+      const firestoreCats = catSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      firestoreCats.sort((a, b) => (a.order || 0) - (b.order || 0));
+      const categories = firestoreCats.length > 0 ? firestoreCats : INITIAL_CATEGORIES;
+      console.log(
+        `[SitemapFetcher] Queried live Firestore (${firebaseConfig.projectId}) successfully: ${firestorePosts.length} published posts, ${categories.length} categories.`
+      );
+      const result = {
+        xml: generateSitemapXml(firestorePosts, categories, baseUrl),
+        source: "firestore-live",
+        postsCount: firestorePosts.length,
+        categoriesCount: categories.length
+      };
+      cachedSitemap = { result, fetchedAt: Date.now(), baseUrl };
+      return result;
+    } catch (err) {
+      if (cachedSitemap && cachedSitemap.baseUrl === baseUrl) {
+        console.warn("[SitemapFetcher] Live Firestore query failed; returning stale cached sitemap:", err);
+        return cachedSitemap.result;
+      }
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.error(`[SitemapFetcher] Live Firestore query failed for ${firebaseConfig.projectId}:`, err);
+      throw new Error(`Firestore live query failed for sitemap: ${errMsg}`);
+    } finally {
+      inflightSitemap = null;
+    }
+  })();
+  return inflightSitemap;
 }
 
 // src/api/sitemapHandler.ts

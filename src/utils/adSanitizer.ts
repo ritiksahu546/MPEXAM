@@ -67,7 +67,7 @@ export function sanitizeAdCode(rawCode?: string | null): string {
       return '';
     }
 
-    // 2. Extra verification for script tags to ensure only trusted ad scripts run
+    // 2. Extra verification for script and iframe tags to ensure only trusted ad sources run
     if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
       const parser = new DOMParser();
       const doc = parser.parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
@@ -80,15 +80,14 @@ export function sanitizeAdCode(rawCode?: string | null): string {
         if (src) {
           try {
             const parsedUrl = new URL(src, window.location.origin);
+            const isHttps = parsedUrl.protocol === 'https:';
             const isTrustedHost = TRUSTED_AD_DOMAINS.some(domain =>
               parsedUrl.hostname === domain || parsedUrl.hostname.endsWith('.' + domain)
             );
-            if (!isTrustedHost) {
-              // Untrusted external script: remove it
+            if (!isHttps || !isTrustedHost) {
               script.remove();
             }
           } catch {
-            // Malformed script URL: remove it
             script.remove();
           }
         } else {
@@ -101,10 +100,38 @@ export function sanitizeAdCode(rawCode?: string | null): string {
         }
       }
 
+      const iframes = doc.querySelectorAll('iframe');
+      for (let i = 0; i < iframes.length; i++) {
+        const iframe = iframes[i];
+        const src = iframe.getAttribute('src');
+        if (!src) {
+          iframe.remove();
+          continue;
+        }
+        try {
+          const parsedUrl = new URL(src, window.location.origin);
+          const isHttps = parsedUrl.protocol === 'https:';
+          const isTrustedHost = TRUSTED_AD_DOMAINS.some(domain =>
+            parsedUrl.hostname === domain || parsedUrl.hostname.endsWith('.' + domain)
+          );
+          if (!isHttps || !isTrustedHost) {
+            iframe.remove();
+            continue;
+          }
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+        } catch {
+          iframe.remove();
+        }
+      }
+
       return doc.body.firstElementChild?.innerHTML || '';
     }
 
-    return cleanHtml;
+    // Without DOMParser (non-browser env), fail closed for script/iframe elements
+    return DOMPurify.sanitize(cleanHtml, {
+      FORBID_TAGS: ['script', 'iframe'],
+      FORCE_BODY: false
+    });
   } catch (err) {
     console.error('Failed to sanitize ad code:', err);
     return '';

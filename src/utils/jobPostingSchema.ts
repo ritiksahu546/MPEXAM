@@ -36,13 +36,76 @@ export function isExamDateOnlyPost(post: Partial<Post>): boolean {
   return hasExamDateSignal && !hasRecruitmentSignal;
 }
 
+const TENTATIVE_TITLE_OR_SLUG_PATTERN =
+  /\b(tentative|unconfirmed|expected|proposed|provisional|rumo[u]?red|anticipated|coming[\s-]*soon|to[\s-]*be[\s-]*(?:announced|notified)|shortly|notification[\s-]*soon|exam[\s-]*calendar|draft|tba|tbd)\b|अनुमानित|संभावित|प्रस्तावित|जल्द\s*(?:जारी|आने|घोषित)|घोषित\s*नहीं|अघोषित|तय\s*नहीं/i;
+
+const TENTATIVE_EXCERPT_PATTERN =
+  /\b(tentative|unconfirmed|expected\s+(?:notification|vacancy|vacancies|recruitment)|proposed\s+(?:vacancy|vacancies|recruitment)|provisional\s+(?:notification|calendar|recruitment|vacancy)|official\s+notification\s+(?:not|yet)\s+(?:released|issued|published|out))\b|अनुमानित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|संभावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|प्रस्तावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति)|नोटिफिकेशन\s*(?:अभी\s*)?(?:जारी|प्रकाशित)\s*नहीं/i;
+
+const TENTATIVE_CONTENT_PATTERN =
+  /\b(?:tentative\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:s|ing)?|advertisement|advt|opening(?:s)?)|(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:ing)?|advertisement|advt)\s+(?:is|are|remains?)\s+(?:purely\s+|currently\s+|still\s+|only\s+)?(?:tentative|unconfirmed|provisional|proposed|expected|anticipated|awaited|rumo[u]?red|tba|tbd|not\s+(?:yet\s+)?confirmed)|unconfirmed\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|post(?:s)?|job(?:s)?)|(?:expected|proposed|provisional|anticipated|rumo[u]?red)\s+(?:recruitment|vacanc(?:y|ies)|notification|bharti|advertisement|advt|opening(?:s)?)|official\s+(?:notification|advertisement|advt|notice)\s+(?:has\s+not|have\s+not|is\s+not|is\s+yet\s+to\s+be|not\s+yet|not)\s+(?:yet\s+)?(?:been\s+)?(?:released|issued|published|out|announced)|notification\s+(?:is\s+)?(?:not\s+(?:yet\s+)?(?:released|issued|published|out|announced)|yet\s+to\s+be\s+(?:released|issued|published|announced)|to\s+be\s+(?:announced|notified|released))|application\s+(?:dates?|window|process|link)\s+(?:are|is)\s+(?:yet\s+to\s+be\s+(?:announced|notified)|not\s+(?:yet\s+)?(?:announced|released|active|open)|tba|tbd)|no\s+official\s+notification\s+(?:has\s+been\s+)?(?:released|issued|published)|subject\s+to\s+(?:official\s+)?(?:notification|approval\s+of\s+vacanc(?:y|ies)|cabinet\s+approval))\b|अनुमानित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|संभावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|प्रस्तावित\s*(?:भर्ती|पद|रिक्ति|विज्ञप्ति|नोटिफिकेशन|अधिसूचना)|(?:आधिकारिक\s*)?(?:नोटिफिकेशन|विज्ञप्ति|अधिसूचना)\s*(?:अभी\s*)?(?:जारी|प्रकाशित|घोषित)\s*नहीं|(?:भर्ती|पद|रिक्ति)\s*(?:अभी\s*)?(?:तय|पुष्ट|अंतिम|घोषित)\s*नहीं|अपुष्ट\s*(?:भर्ती|विज्ञप्ति|सूचना)/i;
+
+const UNANNOUNCED_DATE_PATTERN =
+  /^(?:soon|tba|tbd|coming\s*soon|to\s*be\s*announced|not\s*announced|not\s*released|awaited|pending|शीघ्र|जल्द|घोषित\s*नहीं|विज्ञप्ति\s*अनुसार|लागू\s*नहीं|-+)$/i;
+
+function stripContentForTentativeCheck(rawHtml?: string | null): string {
+  if (!rawHtml) return '';
+  return String(rawHtml)
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * Returns true ONLY for active (non-expired), genuine job recruitment posts
+ * Detects tentative, rumored, expected, proposed, or unconfirmed recruitment posts
+ * across title, slug, excerpt, dates, and article content so they do NOT emit
+ * schema.org JobPosting structured data.
+ */
+export function isTentativeOrUnconfirmedJob(post: Partial<Post>): boolean {
+  if (post.status && post.status !== 'published') return true;
+
+  const titleAndSlug = `${post.title || ''} ${post.titleHindi || ''} ${post.slug || ''}`;
+  if (TENTATIVE_TITLE_OR_SLUG_PATTERN.test(titleAndSlug)) {
+    return true;
+  }
+
+  const excerptText = `${post.excerpt || ''}`;
+  if (excerptText && TENTATIVE_EXCERPT_PATTERN.test(excerptText)) {
+    return true;
+  }
+
+  const contentText = stripContentForTentativeCheck(post.content);
+  if (contentText && TENTATIVE_CONTENT_PATTERN.test(contentText)) {
+    return true;
+  }
+
+  const startDate = (post.applicationStartDate || '').trim();
+  const lastDate = (post.applicationLastDate || '').trim();
+  const hasRealStartDate = Boolean(parsePortalDateToIso(startDate));
+  const hasRealLastDate = Boolean(parsePortalDateToIso(lastDate));
+
+  if (lastDate && !hasRealLastDate && UNANNOUNCED_DATE_PATTERN.test(lastDate)) {
+    return true;
+  }
+  if (startDate && !hasRealStartDate && UNANNOUNCED_DATE_PATTERN.test(startDate) && !hasRealLastDate) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Returns true ONLY for active (non-expired), confirmed, published genuine job recruitment posts
  * with a valid Apply Online URL, eligible for schema.org JobPosting structured data.
  */
 export function isEligibleJobPosting(post: Partial<Post>): boolean {
   if (post.postType !== 'job') return false;
+  if (post.status && post.status !== 'published') return false;
   if (isExamDateOnlyPost(post)) return false;
+  if (isTentativeOrUnconfirmedJob(post)) return false;
   if (getDeadlineInfo(post.applicationLastDate).isClosed) return false;
   if (!isDistinctExternalUrl(post.applyLink, post.slug)) return false;
   return Boolean((post.title || post.titleHindi || '').trim());

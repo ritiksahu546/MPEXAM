@@ -14,7 +14,7 @@ import {
   resolveEmploymentType,
   buildJobPostingJsonLd
 } from '../utils/jobPostingSchema';
-import { getDeadlineInfo, isCentralGovtPost, isMpGovtPost } from '../utils/deadlineStatus';
+import { getDeadlineInfo, isCentralGovtPost, isMpGovtPost, nonEmptyRealValue } from '../utils/deadlineStatus';
 import { getRelevantRelatedPosts } from '../utils/relatedPosts';
 
 const BASE_URL = DEFAULT_BASE_URL; // https://www.mpexamupdates.in
@@ -33,6 +33,229 @@ export interface SsrRenderResult {
 function stripHtml(html?: string | null): string {
   if (!html) return '';
   return String(html).replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const ALLOWED_ARTICLE_TAGS = new Set([
+  'p', 'br', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u',
+  'ul', 'ol', 'li', 'table', 'caption', 'thead', 'tbody', 'tfoot',
+  'tr', 'th', 'td', 'a', 'blockquote', 'hr', 'div', 'span'
+]);
+
+const VOID_ARTICLE_TAGS = new Set(['br', 'hr']);
+
+const ALLOWED_TABLE_SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
+
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);?/g, (_m, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+}
+
+function sanitizeArticleHref(rawHref: string): string {
+  // Decode up to 2 passes to catch obfuscated schemes like &#106;avascript: or &amp;#x6a;avascript:
+  const decoded = decodeHtmlEntities(decodeHtmlEntities(rawHref)).trim();
+  if (!decoded) return '';
+  // Reject control characters and dangerous schemes (javascript:, data:, vbscript:)
+  if (/[\u0000-\u001f\u007f]/.test(decoded)) return '';
+  const compact = decoded.replace(/\s+/g, '').toLowerCase();
+  if (
+    compact.startsWith('javascript:') ||
+    compact.startsWith('data:') ||
+    compact.startsWith('vbscript:')
+  ) {
+    return '';
+  }
+  if (
+    decoded.startsWith('/') ||
+    decoded.startsWith('#') ||
+    /^https?:\/\//i.test(decoded) ||
+    /^mailto:/i.test(decoded)
+  ) {
+    return decoded;
+  }
+  return '';
+}
+
+function extractAttrValue(attrs: string, name: string): string | null {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + '`' + `]+))`, 'i');
+  const m = attrs.match(re);
+  if (!m) return null;
+  return (m[1] ?? m[2] ?? m[3] ?? '').trim();
+}
+
+function escapeStrayAngleBrackets(text: string): string {
+  return text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+interface OpenTagEntry {
+  sourceTag: string;
+  emittedClose: string;
+}
+
+/**
+ * Pure-JS allowlist HTML sanitizer with stack-based tag balancing for SSR article bodies.
+ * Preserves semantic headings, lists, sanitized hyperlinks, and responsive tables while:
+ * - Matching downgraded <a href="javascript:..."><span> tags with </span> (never </a>)
+ * - Wrapping/closing <table> strictly with <div class="overflow-x-auto my-3"><table>...</table></div>
+ * - Dropping orphan closing tags and non-void self-closing structural tags
+ * - Auto-closing any unclosed tags in LIFO order at EOF
+ */
+export function sanitizeArticleHtml(rawHtml?: string | null): string {
+  if (!rawHtml) return '';
+  let input = String(rawHtml);
+
+  // Strip HTML comments and high-risk elements including their inner contents (and trailing unclosed blocks)
+  input = input
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math|noscript|template)\b[^>]*>[\s\S]*$/gi, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|input|textarea|select|button|meta|link|base)\b[^>]*\/?>/gi, '');
+
+  // Plain-text fallback when content has no HTML tags
+  if (!/<[a-z][\s\S]*>/i.test(input)) {
+    return `<div class="whitespace-pre-line">${escapeHtml(input)}</div>`;
+  }
+
+  const tagRe = /<(\/?)([a-z0-9-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
+  const openStack: OpenTagEntry[] = [];
+  const out: string[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      out.push(escapeStrayAngleBrackets(input.slice(lastIndex, match.index)));
+    }
+    lastIndex = tagRe.lastIndex;
+
+    const closingSlash = match[1];
+    let tag = String(match[2]).toLowerCase();
+    const rawAttrs = match[3] || '';
+    const selfClosingSlash = match[4];
+
+    // Demote embedded H1 tags to H2 so the page keeps a single primary H1
+    if (tag === 'h1') {
+      tag = 'h2';
+    }
+
+    if (!ALLOWED_ARTICLE_TAGS.has(tag)) {
+      continue;
+    }
+
+    if (closingSlash) {
+      if (VOID_ARTICLE_TAGS.has(tag)) continue;
+      // Only emit a closing tag if a matching open tag exists on the stack; unwind inner unclosed tags cleanly
+      let matchIdx = -1;
+      for (let i = openStack.length - 1; i >= 0; i--) {
+        if (openStack[i].sourceTag === tag) {
+          matchIdx = i;
+          break;
+        }
+      }
+      if (matchIdx === -1) {
+        // Orphan closing tag — drop cleanly
+        continue;
+      }
+      while (openStack.length > matchIdx) {
+        const entry = openStack.pop()!;
+        out.push(entry.emittedClose);
+      }
+      continue;
+    }
+
+    if (VOID_ARTICLE_TAGS.has(tag)) {
+      out.push(`<${tag} />`);
+      continue;
+    }
+
+    // Ignore empty self-closing non-void tags such as <table/> or <a/> to avoid malformed wrappers
+    if (selfClosingSlash === '/') {
+      continue;
+    }
+
+    if (tag === 'a') {
+      const rawHref = extractAttrValue(rawAttrs, 'href') || '';
+      const safeHref = sanitizeArticleHref(rawHref);
+      const rawTitle = extractAttrValue(rawAttrs, 'title');
+      if (!safeHref) {
+        out.push(rawTitle ? `<span title="${escapeAttr(rawTitle)}">` : '<span>');
+        openStack.push({ sourceTag: 'a', emittedClose: '</span>' });
+        continue;
+      }
+      const isExternal =
+        /^https?:\/\//i.test(safeHref) &&
+        !/^https?:\/\/(www\.)?mpexamupdates\.in(\/|$)/i.test(safeHref);
+      const attrsOut = [`href="${escapeAttr(safeHref)}"`];
+      if (rawTitle) attrsOut.push(`title="${escapeAttr(rawTitle)}"`);
+      if (isExternal) {
+        attrsOut.push('target="_blank"', 'rel="noopener noreferrer"');
+      }
+      attrsOut.push('class="text-[#0f2b5b] font-semibold underline"');
+      out.push(`<a ${attrsOut.join(' ')}>`);
+      openStack.push({ sourceTag: 'a', emittedClose: '</a>' });
+      continue;
+    }
+
+    if (tag === 'table') {
+      out.push('<div class="overflow-x-auto my-3"><table class="w-full min-w-[420px] border-collapse border border-slate-300 text-xs sm:text-sm">');
+      openStack.push({ sourceTag: 'table', emittedClose: '</table></div>' });
+      continue;
+    }
+
+    if (tag === 'th' || tag === 'td') {
+      const attrsOut: string[] = [
+        tag === 'th'
+          ? 'class="bg-slate-50 text-[#0f2b5b] font-bold p-2 border border-slate-300 text-left"'
+          : 'class="p-2 border border-slate-300 align-top"'
+      ];
+      const colspan = extractAttrValue(rawAttrs, 'colspan');
+      if (colspan && /^\d{1,2}$/.test(colspan)) attrsOut.push(`colspan="${colspan}"`);
+      const rowspan = extractAttrValue(rawAttrs, 'rowspan');
+      if (rowspan && /^\d{1,2}$/.test(rowspan)) attrsOut.push(`rowspan="${rowspan}"`);
+      if (tag === 'th') {
+        const scope = (extractAttrValue(rawAttrs, 'scope') || '').toLowerCase();
+        if (ALLOWED_TABLE_SCOPES.has(scope)) attrsOut.push(`scope="${scope}"`);
+      }
+      out.push(`<${tag} ${attrsOut.join(' ')}>`);
+      openStack.push({ sourceTag: tag, emittedClose: `</${tag}>` });
+      continue;
+    }
+
+    if (tag === 'h2') out.push('<h2 class="text-base font-bold text-[#0f2b5b] mt-4 mb-1.5">');
+    else if (tag === 'h3' || tag === 'h4') out.push(`<${tag} class="text-sm font-bold text-[#0f2b5b] mt-3 mb-1">`);
+    else if (tag === 'ul') out.push('<ul class="list-disc pl-5 my-2 space-y-1">');
+    else if (tag === 'ol') out.push('<ol class="list-decimal pl-5 my-2 space-y-1">');
+    else if (tag === 'p') out.push('<p class="my-2">');
+    else if (tag === 'blockquote') out.push('<blockquote class="border-l-4 border-slate-300 pl-3 my-2 text-slate-600">');
+    else out.push(`<${tag}>`);
+
+    openStack.push({ sourceTag: tag, emittedClose: `</${tag}>` });
+  }
+
+  if (lastIndex < input.length) {
+    out.push(escapeStrayAngleBrackets(input.slice(lastIndex)));
+  }
+
+  // Close any remaining unclosed tags in LIFO order
+  while (openStack.length > 0) {
+    out.push(openStack.pop()!.emittedClose);
+  }
+
+  return out.join('').trim();
 }
 
 function escapeHtml(str?: string | null): string {
@@ -165,7 +388,7 @@ function buildSharedShell(innerMainHtml: string, canonicalCategories: Category[]
   `;
 }
 
-function renderPostsListHtml(postsList: Post[], emptyText: string, limit = 40): string {
+function renderPostsListHtml(postsList: Post[], emptyText: string, limit = 100): string {
   if (postsList.length === 0) {
     return `<p class="text-slate-600 text-sm bg-white p-5 rounded-xl border border-slate-200">${escapeHtml(emptyText)}</p>`;
   }
@@ -175,15 +398,18 @@ function renderPostsListHtml(postsList: Post[], emptyText: string, limit = 40): 
         .slice(0, limit)
         .map(p => {
           const cleanSlug = normalizePostSlug(p.slug);
+          const isPyq = p.postType === 'previous_paper';
           const deadline = getDeadlineInfo(p.applicationLastDate, p.applicationStartDate);
-          const shortVacancy = p.vacancy ? truncateText(stripHtml(p.vacancy), 70) : '';
-          const shortQual = p.qualification ? truncateText(stripHtml(p.qualification), 90) : '';
-          const statusBadge =
-            p.postType === 'previous_paper'
-              ? '<span class="text-blue-700 font-bold">पिछले वर्ष का प्रश्न पत्र (PYQ)</span>'
-              : deadline.isClosed
-                ? '<span class="text-slate-600 font-semibold">आवेदन बंद (Closed)</span>'
-                : '<span class="text-emerald-700 font-bold">सक्रिय (Active)</span>';
+          const realVacancy = isPyq ? '' : nonEmptyRealValue(p.vacancy);
+          const realQual = nonEmptyRealValue(p.qualification);
+          const realLastDate = isPyq ? '' : nonEmptyRealValue(p.applicationLastDate);
+          const shortVacancy = realVacancy ? truncateText(stripHtml(realVacancy), 70) : '';
+          const shortQual = realQual ? truncateText(stripHtml(realQual), 90) : '';
+          const statusBadge = isPyq
+            ? '<span class="text-blue-700 font-bold">पिछले वर्ष का प्रश्न पत्र (PYQ)</span>'
+            : deadline.isClosed
+              ? '<span class="text-slate-600 font-semibold">आवेदन बंद (Closed)</span>'
+              : '<span class="text-emerald-700 font-bold">सक्रिय (Active)</span>';
           return `
           <article class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -207,15 +433,15 @@ function renderPostsListHtml(postsList: Post[], emptyText: string, limit = 40): 
                   )}</p>`
                 : ''
             }
-            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
-              ${shortVacancy ? `<span>कुल पद: <strong>${escapeHtml(shortVacancy)}</strong></span>` : ''}
-              ${shortQual ? `<span>योग्यता: <strong>${escapeHtml(shortQual)}</strong></span>` : ''}
-              ${
-                p.applicationLastDate
-                  ? `<span>अंतिम तिथि: <strong class="text-red-700">${escapeHtml(p.applicationLastDate)}</strong></span>`
-                  : ''
-              }
-            </div>
+            ${
+              shortVacancy || shortQual || realLastDate
+                ? `<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                    ${shortVacancy ? `<span>कुल पद: <strong>${escapeHtml(shortVacancy)}</strong></span>` : ''}
+                    ${shortQual ? `<span>${isPyq ? 'परीक्षा स्तर' : 'योग्यता'}: <strong>${escapeHtml(shortQual)}</strong></span>` : ''}
+                    ${realLastDate ? `<span>अंतिम तिथि: <strong class="text-red-700">${escapeHtml(realLastDate)}</strong></span>` : ''}
+                  </div>`
+                : ''
+            }
           </article>
         `;
         })
@@ -354,23 +580,43 @@ const STATIC_PAGE_META: Record<
   'privacy-policy': {
     title: 'गोपनीयता नीति (Privacy Policy) | MP Exam Update',
     description:
-      'MP Exam Update की गोपनीयता नीति: कुकीज़, Google Analytics 4 सहमति नियंत्रण, तृतीय-पक्ष विज्ञापन एवं उपयोगकर्ता डेटा सुरक्षा।',
+      'MP Exam Update की गोपनीयता नीति: कुकीज़, Google Analytics 4 सहमति नियंत्रण, Google AdSense पारदर्शिता एवं उपयोगकर्ता डेटा सुरक्षा।',
     schemaType: 'WebPage',
     heading: 'गोपनीयता नीति (Privacy Policy)',
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        MP Exam Update (mpexamupdates.in) उपयोगकर्ताओं की गोपनीयता का सम्मान करता है। हम किसी भी अभ्यर्थी से व्यक्तिगत आवेदन विवरण, पासवर्ड या भुगतान जानकारी नहीं मांगते। वेबसाइट के ट्रैफ़िक विश्लेषण हेतु Google Analytics एवं सहमति आधारित कुकीज़ का उपयोग किया जाता है।
+        <strong>MP Exam Update (mpexamupdates.in)</strong> उपयोगकर्ताओं की गोपनीयता का सम्मान करता है। हम सामान्य पाठकों से कोई नाम, पता, आधार संख्या, रोल नंबर, पासवर्ड या भुगतान जानकारी नहीं मांगते।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">1. Google Analytics 4 एवं कुकी सहमति</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        वेबसाइट के प्रदर्शन और लोकप्रिय परीक्षा श्रेणियों को समझने के लिए हम Google Analytics 4 (GA4) एवं Google Consent Mode v2 का उपयोग करते हैं। आप साइट के फ़ूटर में मौजूद कुकी सेटिंग्स से किसी भी समय ट्रैकिंग को अस्वीकार कर सकते हैं।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">2. तृतीय-पक्ष विज्ञापन एवं DART कुकीज़</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        विज्ञापन प्रदर्शित होने पर Google सहित तृतीय-पक्ष विक्रेता कुकीज़ का उपयोग कर सकते हैं। उपयोगकर्ता Google Ad Settings पर जाकर व्यक्तिगत विज्ञापनों से ऑप्ट-आउट कर सकते हैं।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">3. स्थानीय ब्राउज़र स्टोरेज</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        आपके द्वारा सहेजी गई नौकरियां (Bookmarks) और कुकी प्राथमिकताएं केवल आपके अपने ब्राउज़र के Local Storage में रहती हैं।
       </p>
     `
   },
   'terms-and-conditions': {
     title: 'नियम एवं शर्तें (Terms & Conditions) | MP Exam Update',
-    description: 'MP Exam Update पोर्टल के उपयोग से संबंधित नियम एवं शर्तें, सामग्री नीति और बौद्धिक संपदा दिशानिर्देश।',
+    description: 'MP Exam Update पोर्टल के उपयोग से संबंधित नियम एवं शर्तें, कॉपीराइट हटाने की प्रक्रिया (DMCA) और सामग्री नीति।',
     schemaType: 'WebPage',
     heading: 'नियम एवं शर्तें (Terms & Conditions)',
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
         mpexamupdates.in पर उपलब्ध सभी जानकारी केवल शैक्षणिक व सामान्य सूचना उद्देश्य के लिए है। आवेदन करने से पहले अभ्यर्थियों को संबंधित विभाग की आधिकारिक वेबसाइट एवं मूल अधिसूचना पीडीएफ की पुष्टि करना अनिवार्य है।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">सामग्री उपयोग एवं बाहरी लिंक</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        आधिकारिक डाउनलोड व आवेदन लिंक पाठकों की सुविधा हेतु संबंधित सरकारी पोर्टलों पर ले जाते हैं। किसी भी तृतीय-पक्ष वेबसाइट की नीतियों के लिए MP Exam Update उत्तरदायी नहीं है।
+      </p>
+      <h2 class="text-lg font-bold text-slate-900">कॉपीराइट एवं सामग्री हटाने का अनुरोध (Copyright / DMCA)</h2>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        हम बौद्धिक संपदा अधिकारों का सम्मान करते हैं। यदि आपको लगता है कि पोर्टल पर किसी लिंक, संदर्भ या सामग्री से आपके कॉपीराइट का उल्लंघन हुआ है, तो कृपया <a href="/contact" class="text-blue-700 underline">संपर्क पृष्ठ</a> पर मूल स्वामित्व विवरण के साथ सूचना दें; सत्यापन उपरांत सामग्री को शीघ्र संशोधित या हटा दिया जाएगा।
       </p>
     `
   },
@@ -382,7 +628,10 @@ const STATIC_PAGE_META: Record<
     heading: 'वैधानिक अस्वीकरण (Disclaimer)',
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        MP Exam Update (mpexamupdates.in) का किसी भी केंद्र या राज्य सरकार, MPPSC, MPESB (व्यापम), रेलवे, SSC या किसी भी सरकारी प्राधिकरण से कोई आधिकारिक संबंध नहीं है। सभी आधिकारिक लोगो, नाम और पीडीएफ दस्तावेज़ उनके संबंधित विभागों की संपत्ति हैं।
+        <strong>MP Exam Update (mpexamupdates.in)</strong> एक स्वतंत्र शैक्षणिक व रोजगार सूचना पोर्टल है। इसका किसी भी केंद्र या राज्य सरकार, MPPSC, MPESB (व्यापम), रेलवे, SSC, UPSC या किसी भी सरकारी प्राधिकरण से कोई आधिकारिक संबंध नहीं है।
+      </p>
+      <p class="text-slate-700 text-sm leading-relaxed">
+        सभी आधिकारिक लोगो, नाम, नियमपुस्तिकाएं और पीडीएफ दस्तावेज़ उनके संबंधित विभागों की संपत्ति हैं। हम किसी भी भर्ती में आवेदन स्वीकार नहीं करते, कोई शुल्क नहीं लेते और चयन का कोई दावा नहीं करते। आवेदन से पहले सदैव मूल आधिकारिक विज्ञप्ति की पुष्टि करें।
       </p>
     `
   },
@@ -393,8 +642,13 @@ const STATIC_PAGE_META: Record<
     heading: 'विज्ञापन नीति (Advertisement Policy)',
     bodyHtml: `
       <p class="text-slate-700 text-sm leading-relaxed">
-        हम पारदर्शी और छात्र-हितैषी विज्ञापन नीति का पालन करते हैं। विज्ञापन स्पष्ट रूप से चिह्नित होते हैं और आधिकारिक डाउनलोड व आवेदन बटन से पर्याप्त दूरी पर रखे जाते हैं।
+        हम पारदर्शी और छात्र-हितैषी विज्ञापन नीति का पालन करते हैं। विज्ञापन पोर्टल के सर्वर एवं संपादकीय संचालन को सहयोग करने के लिए दिखाए जाते हैं।
       </p>
+      <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1.5">
+        <li>सभी विज्ञापन स्पष्ट रूप से "Advertisement / विज्ञापन" के रूप में चिह्नित होते हैं।</li>
+        <li>आधिकारिक डाउनलोड एवं आवेदन बटन से पर्याप्त दूरी रखी जाती है ताकि पाठकों को कोई भ्रम न हो।</li>
+        <li>भ्रामक, अवैध, सट्टेबाजी या छात्र-विरोधी विज्ञापनों की अनुमति नहीं है।</li>
+      </ul>
     `
   }
 };
@@ -458,6 +712,7 @@ function renderPostPage(
 
   const cleanSummary = truncateText(
     post.metaDescription ||
+      post.seoDescription ||
       post.excerpt ||
       stripHtml(post.content) ||
       `${post.titleHindi || post.title} - ${post.organization || 'MP Exam Update'} आधिकारिक जानकारी, पात्रता एवं डाउनलोड लिंक।`,
@@ -567,24 +822,40 @@ function renderPostPage(
 
   const relatedPosts = getRelevantRelatedPosts(post, allPublishedPosts, 6);
   const officialSource = safeExternalUrl(post.officialSourceUrl || post.officialWebsite);
-  const applyUrl = safeExternalUrl(post.applyLink);
+  const applyUrl = isPyq ? '' : safeExternalUrl(post.applyLink);
   const notifUrl = safeExternalUrl(post.notificationPdf || post.notificationLink);
   const admitUrl = safeExternalUrl(post.admitCardLink);
   const resultUrl = safeExternalUrl(post.resultLink);
   const answerKeyUrl = safeExternalUrl(post.answerKeyLink);
   const officialSiteUrl = safeExternalUrl(post.officialWebsite);
 
+  const realVacancy = isPyq ? '' : nonEmptyRealValue(post.vacancy);
+  const realQualification = nonEmptyRealValue(post.qualification);
+  const realAgeLimit = isPyq ? '' : nonEmptyRealValue(post.ageLimit);
+  const realSalary = isPyq ? '' : nonEmptyRealValue(post.salary);
+  const realStartDate = isPyq ? '' : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq ? '' : nonEmptyRealValue(post.applicationLastDate);
+  const realExamDate = nonEmptyRealValue(post.examDate);
+  const realFee = isPyq ? '' : nonEmptyRealValue(post.applicationFee);
+  const realHowToApply = isPyq ? '' : nonEmptyRealValue(post.howToApply);
+
   const summaryRows: Array<[string, string]> = [];
   if (post.organization) summaryRows.push(['विभाग / आयोग (Organization)', post.organization]);
   summaryRows.push(['श्रेणी (Category)', catName]);
-  if (post.vacancy) summaryRows.push(['कुल पद (Vacancy)', post.vacancy]);
-  if (post.qualification) summaryRows.push(['शैक्षणिक योग्यता (Qualification)', post.qualification]);
-  if (post.ageLimit) summaryRows.push(['आयु सीमा (Age Limit)', post.ageLimit]);
-  if (post.salary) summaryRows.push(['वेतनमान (Salary)', post.salary]);
-  if (post.applicationStartDate) summaryRows.push(['आवेदन प्रारंभ तिथि', post.applicationStartDate]);
-  if (post.applicationLastDate) summaryRows.push(['आवेदन अंतिम तिथि', post.applicationLastDate]);
-  if (post.examDate) summaryRows.push(['परीक्षा तिथि (Exam Date)', post.examDate]);
-  if (post.applicationFee) summaryRows.push(['आवेदन शुल्क (Fee)', post.applicationFee]);
+  if (isPyq) {
+    summaryRows.push(['सामग्री प्रकार (Resource Type)', 'पिछले वर्ष का प्रश्न पत्र (Previous Year Question Paper)']);
+    if (realQualification) summaryRows.push(['परीक्षा स्तर / योग्यता', realQualification]);
+    if (realExamDate) summaryRows.push(['परीक्षा तिथि (Exam Date)', realExamDate]);
+  } else {
+    if (realVacancy) summaryRows.push(['कुल पद (Vacancy)', realVacancy]);
+    if (realQualification) summaryRows.push(['शैक्षणिक योग्यता (Qualification)', realQualification]);
+    if (realAgeLimit) summaryRows.push(['आयु सीमा (Age Limit)', realAgeLimit]);
+    if (realSalary) summaryRows.push(['वेतनमान (Salary)', realSalary]);
+    if (realStartDate) summaryRows.push(['आवेदन प्रारंभ तिथि', realStartDate]);
+    if (realLastDate) summaryRows.push(['आवेदन अंतिम तिथि', realLastDate]);
+    if (realExamDate) summaryRows.push(['परीक्षा तिथि (Exam Date)', realExamDate]);
+    if (realFee) summaryRows.push(['आवेदन शुल्क (Fee)', realFee]);
+  }
 
   const articleHtml = buildSharedShell(
     `
@@ -617,6 +888,14 @@ function renderPostPage(
         </header>
 
         ${
+          isPyq
+            ? `<div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs sm:text-sm text-slate-800">
+                 <strong>अध्ययन संदर्भ सूचना:</strong> यह पृष्ठ अभ्यर्थियों की परीक्षा तैयारी हेतु पिछले वर्ष के प्रश्न पत्र की संरचना, पाठ्यक्रम एवं परीक्षा पैटर्न प्रदान करता है। आधिकारिक प्रश्न पत्र व उत्तर कुंजी के लिए संबंधित आयोग/बोर्ड की आधिकारिक वेबसाइट देखें।
+               </div>`
+            : ''
+        }
+
+        ${
           summaryRows.length > 0
             ? `
           <section class="overflow-x-auto">
@@ -645,8 +924,8 @@ function renderPostPage(
             ? `
           <section class="space-y-2">
             <h2 class="text-base font-bold text-slate-900">विस्तृत जानकारी (Detailed Overview)</h2>
-            <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(
-              stripHtml(post.content)
+            <div class="article-prose text-xs sm:text-sm text-slate-700 leading-relaxed">${sanitizeArticleHtml(
+              post.content
             )}</div>
           </section>
         `
@@ -654,23 +933,23 @@ function renderPostPage(
         }
 
         ${
-          post.selectionProcess
-            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">चयन प्रक्रिया (Selection Process)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.selectionProcess)}</p></section>`
+          !isPyq && nonEmptyRealValue(post.selectionProcess)
+            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">चयन प्रक्रिया (Selection Process)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.selectionProcess))}</p></section>`
             : ''
         }
         ${
-          post.examPattern
-            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">परीक्षा पैटर्न (Exam Pattern)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.examPattern)}</p></section>`
+          nonEmptyRealValue(post.examPattern)
+            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">परीक्षा पैटर्न (Exam Pattern)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.examPattern))}</p></section>`
             : ''
         }
         ${
-          post.syllabus
-            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">पाठ्यक्रम (Syllabus)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.syllabus)}</p></section>`
+          nonEmptyRealValue(post.syllabus)
+            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">पाठ्यक्रम (Syllabus)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(nonEmptyRealValue(post.syllabus))}</p></section>`
             : ''
         }
         ${
-          post.howToApply
-            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">आवेदन प्रक्रिया (How to Apply)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(post.howToApply)}</p></section>`
+          realHowToApply
+            ? `<section class="space-y-1"><h2 class="text-base font-bold text-slate-900">आवेदन प्रक्रिया (How to Apply)</h2><p class="text-xs sm:text-sm text-slate-700 whitespace-pre-line">${escapeHtml(realHowToApply)}</p></section>`
             : ''
         }
 
@@ -901,6 +1180,7 @@ export function renderSsrRoute(
         }
       }
     ];
+    const pyqPreviewPosts = publishedPosts.filter(p => p.postType === 'previous_paper').slice(0, 12);
     const homeHtml = buildSharedShell(
       `
         <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
@@ -909,6 +1189,9 @@ export function renderSsrRoute(
             MPPSC, MPESB (व्यापम), एमपी पुलिस, शिक्षक भर्ती, केंद्र सरकार की भर्तियों (SSC, RRB, UPSC, Banking), प्रवेश पत्र, परीक्षा परिणाम एवं पिछले वर्ष के प्रश्न पत्रों की प्रामाणिक जानकारी।
           </p>
           <div class="flex flex-wrap gap-2 pt-2">
+            <a href="/mp-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MP सरकारी नौकरी</a>
+            <a href="/central-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">केंद्र सरकार नौकरी</a>
+            <a href="/exam-calendar" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">परीक्षा कैलेंडर</a>
             ${canonicalCategories
               .map(
                 c =>
@@ -924,8 +1207,19 @@ export function renderSsrRoute(
             <h2 class="text-xl font-bold text-slate-900">नवीनतम सरकारी नौकरियां एवं परीक्षा अपडेट्स</h2>
             <a href="/jobs" class="text-sm font-bold text-blue-700 hover:underline">सभी भर्तियां देखें →</a>
           </div>
-          ${renderPostsListHtml(publishedPosts, 'वर्तमान में कोई नई पोस्ट उपलब्ध नहीं है।', 24)}
+          ${renderPostsListHtml(publishedPosts, 'वर्तमान में कोई नई पोस्ट उपलब्ध नहीं है।', 40)}
         </section>
+        ${
+          pyqPreviewPosts.length > 0
+            ? `<section class="space-y-4">
+                 <div class="flex items-center justify-between">
+                   <h2 class="text-xl font-bold text-slate-900">पिछले वर्ष के प्रश्न पत्र (Previous Year Papers)</h2>
+                   <a href="/category/previous-papers" class="text-sm font-bold text-blue-700 hover:underline">सभी पेपर देखें →</a>
+                 </div>
+                 ${renderPostsListHtml(pyqPreviewPosts, '', 12)}
+               </section>`
+            : ''
+        }
       `,
       canonicalCategories
     );
@@ -1001,17 +1295,29 @@ export function renderSsrRoute(
     const matchingPosts = publishedPosts.filter(p => doesPostMatchCategory(p, cat, canonicalSlug));
     const catUrl = `${BASE_URL}/category/${canonicalSlug}`;
     const label = formatCategoryLabel(cat.nameHindi, cat.nameEnglish);
-    const title = `${label} भर्ती एवं परीक्षा अपडेट | MP Exam Update`;
-    const description = truncateText(
-      `${cat.description || cat.nameHindi}। ${label} से जुड़ी नवीनतम सरकारी नौकरी, प्रवेश पत्र, परीक्षा तिथि, उत्तर कुंजी एवं पिछले वर्ष के प्रश्न पत्र।`,
-      160
-    );
+    const isMpesbHub = canonicalSlug === 'mpesb';
+    const isPyqHub = canonicalSlug === 'previous-papers';
+    const title = isMpesbHub
+      ? 'MP Vyapam (MPESB) 2027 — Latest Vacancy, Admit Card, Results & Old Papers | MP Exam Update'
+      : isPyqHub
+        ? 'पिछले वर्ष के प्रश्न पत्र (Previous Year Papers) — MPPSC, MPESB, MP Police, CTET, SSC | MP Exam Update'
+        : `${label} भर्ती एवं परीक्षा अपडेट | MP Exam Update`;
+    const description = isMpesbHub
+      ? 'MP Vyapam (MPESB) 2027 की नवीनतम भर्ती, परीक्षा कैलेंडर 2027, एडमिट कार्ड, परीक्षा परिणाम, उत्तर कुंजी और पुराने प्रश्न पत्र। स्वतंत्र शैक्षणिक सूचना पोर्टल।'
+      : isPyqHub
+        ? 'MPPSC, MPESB (व्यापम), MP Police, MPTET, CTET, SSC, Railway, Banking और UPSC के पिछले वर्ष के प्रश्न पत्र एवं परीक्षा पैटर्न एक ही स्थान पर।'
+        : truncateText(
+            `${cat.description || cat.nameHindi}। ${label} से जुड़ी नवीनतम सरकारी नौकरी, प्रवेश पत्र, परीक्षा तिथि, उत्तर कुंजी एवं पिछले वर्ष के प्रश्न पत्र।`,
+            160
+          );
     const robotsContent = matchingPosts.length > 0 ? INDEX_ROBOTS : 'noindex, follow';
 
     const catSchema = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
-      name: `${label} भर्ती एवं परीक्षा अपडेट`,
+      name: isMpesbHub
+        ? 'MP Vyapam (MPESB) 2027 — Latest Vacancy, Admit Card, Results & Old Papers'
+        : label,
       description,
       url: catUrl,
       breadcrumb: {
@@ -1024,6 +1330,24 @@ export function renderSsrRoute(
       }
     };
 
+    const hubExtraHtml = isMpesbHub
+      ? `<div class="flex flex-wrap gap-2 pt-2">
+           <a href="/category/exam-calendar" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPESB परीक्षा कैलेंडर 2027</a>
+           <a href="/category/previous-papers" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">पुराने प्रश्न पत्र (Old Papers)</a>
+           <a href="/admit-cards" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">एडमिट कार्ड</a>
+           <a href="/results" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">परीक्षा परिणाम</a>
+         </div>
+         <p class="text-xs text-slate-500 pt-1">नोट: यह MPESB (व्यापम) की आधिकारिक वेबसाइट नहीं है। आधिकारिक नियमपुस्तिका एवं आवेदन के लिए <a href="https://esb.mp.gov.in" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline">esb.mp.gov.in</a> देखें।</p>`
+      : isPyqHub
+        ? `<div class="flex flex-wrap gap-2 pt-2">
+             <a href="/category/mppsc" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPPSC</a>
+             <a href="/category/mpesb" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPESB / व्यापम</a>
+             <a href="/category/mp-police" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MP Police</a>
+             <a href="/category/teacher-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">MPTET / CTET</a>
+             <a href="/central-jobs" class="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">SSC / Railway / Banking</a>
+           </div>`
+        : '';
+
     const catHtml = buildSharedShell(
       `
         <nav aria-label="Breadcrumb" class="text-xs text-slate-500">
@@ -1032,12 +1356,18 @@ export function renderSsrRoute(
           <span>${escapeHtml(label)}</span>
         </nav>
         <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-2">
-          <h1 class="text-2xl sm:text-3xl font-black text-slate-900">${escapeHtml(label)}</h1>
-          <p class="text-slate-600 text-sm">${escapeHtml(cat.description || `${cat.nameHindi} से संबंधित सत्यापित अपडेट एवं परीक्षा सूचनाएं।`)}</p>
+          <h1 class="text-2xl sm:text-3xl font-black text-slate-900">${escapeHtml(
+            isMpesbHub ? 'MP Vyapam (MPESB) 2027 — भर्ती, परीक्षा कैलेंडर, एडमिट कार्ड एवं पुराने पेपर' : label
+          )}</h1>
+          <p class="text-slate-600 text-sm">${escapeHtml(
+            isMpesbHub ? description : cat.description || `${cat.nameHindi} से संबंधित सत्यापित अपडेट एवं परीक्षा सूचनाएं।`
+          )}</p>
+          ${hubExtraHtml}
         </section>
         ${renderPostsListHtml(
           matchingPosts,
-          `${cat.nameHindi} श्रेणी में वर्तमान में कोई प्रकाशित पोस्ट उपलब्ध नहीं है। नई आधिकारिक अधिसूचना जारी होते ही यहाँ प्रकाशित की जाएगी।`
+          `${cat.nameHindi} श्रेणी में वर्तमान में कोई प्रकाशित पोस्ट उपलब्ध नहीं है। नई आधिकारिक अधिसूचना जारी होते ही यहाँ प्रकाशित की जाएगी।`,
+          120
         )}
       `,
       canonicalCategories

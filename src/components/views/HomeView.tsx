@@ -27,7 +27,9 @@ import {
   trackSearchSubmit,
   trackCategoryClick,
   trackJobCardClick,
-  trackFilterClick
+  trackFilterClick,
+  trackOmrWallahReferral,
+  trackTypingWallahReferral
 } from '../../utils/analytics';
 import { DEFAULT_BASE_URL, normalizeCategorySlug } from '../../utils/sitemapGenerator';
 import { comparePostsNewestFirst } from '../../utils/postOrdering';
@@ -111,6 +113,10 @@ export const HomeView: React.FC<Props> = ({
   );
   const admissionPosts = useMemo(
     () => publishedPosts.filter(p => p.postType === 'admission'),
+    [publishedPosts]
+  );
+  const previousPaperPosts = useMemo(
+    () => publishedPosts.filter(p => p.postType === 'previous_paper'),
     [publishedPosts]
   );
   const featuredPosts = useMemo(
@@ -305,6 +311,16 @@ export const HomeView: React.FC<Props> = ({
       count: admissionPosts.length,
       singular: 'Admission',
       plural: 'Admissions'
+    },
+    {
+      label: 'पिछले वर्ष के पेपर',
+      en: 'Previous Papers',
+      route: 'category/previous-papers',
+      href: '/category/previous-papers',
+      icon: Layers,
+      count: previousPaperPosts.length,
+      singular: 'Paper',
+      plural: 'Papers'
     }
   ];
 
@@ -1073,6 +1089,41 @@ export const HomeView: React.FC<Props> = ({
       )}
 
       {/* =========================================================================
+          10B. PREVIOUS YEAR PAPERS LIBRARY SHOWCASE (Internal Linking Boost)
+          ========================================================================= */}
+      {previousPaperPosts.length > 0 && (
+        <section aria-label="Previous Year Question Papers" className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <Layers className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
+                <h2 className="text-[22px] sm:text-[24px] font-bold text-[#0f2b5b] leading-snug flex flex-wrap items-baseline gap-x-2">
+                  <span>पिछले वर्ष के प्रश्न पत्र</span>
+                  <span className="text-[13px] font-medium text-slate-600">Previous Year Papers</span>
+                </h2>
+              </div>
+              <a
+                href="/category/previous-papers"
+                onClick={(e) => {
+                  e.preventDefault();
+                  trackCategoryClick('previous-papers', 'पिछले वर्ष के पेपर', 'home_section_link');
+                  onNavigate('category/previous-papers');
+                }}
+                className="text-[13px] sm:text-sm font-bold text-[#0f2b5b] hover:text-[#163a75] underline decoration-slate-300 hover:decoration-[#0f2b5b] whitespace-nowrap shrink-0"
+              >
+                सभी {previousPaperPosts.length} पेपर देखें →
+              </a>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {previousPaperPosts.slice(0, 8).map((post) => (
+                <JobCard key={post.id} post={post} onSelect={onSelectPost} compact={true} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =========================================================================
           11. QUALIFICATION-BASED JOBS
           ========================================================================= */}
       <section aria-label="Qualification Based Jobs" className="max-w-7xl mx-auto px-3 sm:px-4">
@@ -1193,6 +1244,7 @@ export const HomeView: React.FC<Props> = ({
                   href="https://omrwallah.in/"
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackOmrWallahReferral('home_resources', 'https://omrwallah.in/')}
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold transition-colors"
                 >
                   <span>OMR प्रैक्टिस शुरू करें</span>
@@ -1222,6 +1274,7 @@ export const HomeView: React.FC<Props> = ({
                   href="https://typingwallah.co.in/"
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackTypingWallahReferral('home_resources', 'https://typingwallah.co.in/')}
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#0f2b5b] hover:bg-[#163a75] text-white rounded-lg text-sm font-semibold transition-colors"
                 >
                   <span>टाइपिंग टेस्ट अभ्यास करें</span>
