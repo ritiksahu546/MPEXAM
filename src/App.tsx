@@ -1057,7 +1057,11 @@ export default function App() {
     if (currentRoute === 'exam-calendar') {
       return (
         <JobsListView
-          posts={publishedPosts.filter(p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()))}
+          posts={publishedPosts.filter(p =>
+            p.postType === 'syllabus'
+              ? Boolean((p.examDate || '').trim())
+              : Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim())
+          )}
           categories={categories}
           adSlots={adSlots}
           canonicalPath="exam-calendar"

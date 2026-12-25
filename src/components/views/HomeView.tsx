@@ -202,11 +202,15 @@ export const HomeView: React.FC<Props> = ({
     [latestJobs]
   );
 
-  // Upcoming Exam Calendar: only posts with a real examDate or applicationLastDate
+  // Upcoming Exam Calendar: only posts with a real examDate or applicationLastDate (syllabus guides require examDate)
   const calendarPosts = useMemo(
     () =>
       publishedPosts
-        .filter(p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()))
+        .filter(p =>
+          p.postType === 'syllabus'
+            ? Boolean((p.examDate || '').trim())
+            : Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim())
+        )
         .slice(0, 8),
     [publishedPosts]
   );
@@ -542,7 +546,7 @@ export const HomeView: React.FC<Props> = ({
                           • परीक्षा तिथि: {post.examDate}
                         </span>
                       )}
-                      {post.postType !== 'admit_card' && post.applicationLastDate && (
+                      {post.postType !== 'admit_card' && post.postType !== 'syllabus' && post.applicationLastDate && (
                         <span className="tabular-nums font-bold text-[#0f2b5b]">
                           • अंतिम तिथि: {post.applicationLastDate}
                         </span>
@@ -903,7 +907,7 @@ export const HomeView: React.FC<Props> = ({
                         <dd className="font-medium text-slate-800 truncate">{post.organization}</dd>
                       </div>
                     )}
-                    {post.applicationLastDate && post.postType !== 'admit_card' && (
+                    {post.applicationLastDate && post.postType !== 'admit_card' && post.postType !== 'syllabus' && (
                       <div className="flex items-baseline gap-2">
                         <dt className="min-w-[84px] text-slate-600 shrink-0">अंतिम तिथि:</dt>
                         <dd className="font-bold text-slate-900 tabular-nums">{post.applicationLastDate}</dd>
@@ -950,7 +954,7 @@ export const HomeView: React.FC<Props> = ({
                       </td>
                       <td className="py-3 px-4 text-slate-700">{post.organization || '—'}</td>
                       <td className="py-3 px-4 font-bold tabular-nums text-slate-900 whitespace-nowrap">
-                        {post.postType === 'admit_card' ? '—' : post.applicationLastDate || '—'}
+                        {post.postType === 'admit_card' || post.postType === 'syllabus' ? '—' : post.applicationLastDate || '—'}
                       </td>
                       <td className="py-3 px-4 font-semibold tabular-nums text-[#0f2b5b] whitespace-nowrap">
                         {post.examDate || 'घोषित नहीं'}

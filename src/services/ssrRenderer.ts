@@ -14,7 +14,7 @@ import {
   resolveEmploymentType,
   buildJobPostingJsonLd
 } from '../utils/jobPostingSchema';
-import { getDeadlineInfo, isCentralGovtPost, isMpGovtPost, nonEmptyRealValue } from '../utils/deadlineStatus';
+import { getDeadlineInfo, getPostTypeMeta, isCentralGovtPost, isMpGovtPost, nonEmptyRealValue } from '../utils/deadlineStatus';
 import { getRelevantRelatedPosts } from '../utils/relatedPosts';
 
 const BASE_URL = DEFAULT_BASE_URL; // https://www.mpexamupdates.in
@@ -399,17 +399,20 @@ function renderPostsListHtml(postsList: Post[], emptyText: string, limit = 100):
         .map(p => {
           const cleanSlug = normalizePostSlug(p.slug);
           const isPyq = p.postType === 'previous_paper';
+          const isSyllabus = p.postType === 'syllabus';
           const deadline = getDeadlineInfo(p.applicationLastDate, p.applicationStartDate);
-          const realVacancy = isPyq ? '' : nonEmptyRealValue(p.vacancy);
+          const realVacancy = isPyq || isSyllabus ? '' : nonEmptyRealValue(p.vacancy);
           const realQual = nonEmptyRealValue(p.qualification);
-          const realLastDate = isPyq ? '' : nonEmptyRealValue(p.applicationLastDate);
+          const realLastDate = isPyq || isSyllabus ? '' : nonEmptyRealValue(p.applicationLastDate);
           const shortVacancy = realVacancy ? truncateText(stripHtml(realVacancy), 70) : '';
           const shortQual = realQual ? truncateText(stripHtml(realQual), 90) : '';
           const statusBadge = isPyq
             ? '<span class="text-blue-700 font-bold">पिछले वर्ष का प्रश्न पत्र (PYQ)</span>'
-            : deadline.isClosed
-              ? '<span class="text-slate-600 font-semibold">आवेदन बंद (Closed)</span>'
-              : '<span class="text-emerald-700 font-bold">सक्रिय (Active)</span>';
+            : isSyllabus
+              ? `<span class="text-slate-700 font-bold">${escapeHtml(getPostTypeMeta(p.postType).labelHindi)}</span>`
+              : deadline.isClosed
+                ? '<span class="text-slate-600 font-semibold">आवेदन बंद (Closed)</span>'
+                : '<span class="text-emerald-700 font-bold">सक्रिय (Active)</span>';
           return `
           <article class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -740,6 +743,7 @@ function renderPostPage(
 
   const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
   const isPyq = post.postType === 'previous_paper';
+  const isSyllabus = post.postType === 'syllabus';
 
   const cleanSummary = truncateText(
     post.metaDescription ||
@@ -853,19 +857,19 @@ function renderPostPage(
 
   const relatedPosts = getRelevantRelatedPosts(post, allPublishedPosts, 6);
   const officialSource = safeExternalUrl(post.officialSourceUrl || post.officialWebsite);
-  const applyUrl = isPyq ? '' : safeExternalUrl(post.applyLink);
+  const applyUrl = isPyq || isSyllabus ? '' : safeExternalUrl(post.applyLink);
   const notifUrl = safeExternalUrl(post.notificationPdf || post.notificationLink);
   const admitUrl = safeExternalUrl(post.admitCardLink);
   const resultUrl = safeExternalUrl(post.resultLink);
   const answerKeyUrl = safeExternalUrl(post.answerKeyLink);
   const officialSiteUrl = safeExternalUrl(post.officialWebsite);
 
-  const realVacancy = isPyq ? '' : nonEmptyRealValue(post.vacancy);
+  const realVacancy = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.vacancy);
   const realQualification = nonEmptyRealValue(post.qualification);
   const realAgeLimit = isPyq ? '' : nonEmptyRealValue(post.ageLimit);
   const realSalary = isPyq ? '' : nonEmptyRealValue(post.salary);
-  const realStartDate = isPyq ? '' : nonEmptyRealValue(post.applicationStartDate);
-  const realLastDate = isPyq ? '' : nonEmptyRealValue(post.applicationLastDate);
+  const realStartDate = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.applicationLastDate);
   const realExamDate = nonEmptyRealValue(post.examDate);
   const realFee = isPyq ? '' : nonEmptyRealValue(post.applicationFee);
   const realHowToApply = isPyq ? '' : nonEmptyRealValue(post.howToApply);
@@ -900,11 +904,13 @@ function renderPostPage(
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 font-bold">${escapeHtml(catName)}</span>
             ${
-              !isPyq && deadline.isClosed
-                ? '<span class="px-2.5 py-1 rounded-md bg-slate-200 text-slate-800 font-bold">आवेदन बंद (Closed)</span>'
-                : !isPyq
-                  ? '<span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold">सक्रिय अपडेट (Active)</span>'
-                  : '<span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-800 font-bold">Previous Year Question Paper</span>'
+              isPyq
+                ? '<span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-800 font-bold">Previous Year Question Paper</span>'
+                : isSyllabus
+                  ? `<span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 font-bold">${escapeHtml(getPostTypeMeta(post.postType).labelHindi)}</span>`
+                  : deadline.isClosed
+                    ? '<span class="px-2.5 py-1 rounded-md bg-slate-200 text-slate-800 font-bold">आवेदन बंद (Closed)</span>'
+                    : '<span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold">सक्रिय अपडेट (Active)</span>'
             }
           </div>
           <h1 class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">${escapeHtml(
@@ -1476,7 +1482,11 @@ export function renderSsrRoute(
       heading: 'मध्य प्रदेश परीक्षा कैलेंडर (MP Exam Calendar)',
       description: 'आगामी सरकारी परीक्षा तिथियां, MPESB/MPPSC/RRB/UPSC परीक्षा कैलेंडर एवं आवेदन अंतिम तिथियों की सूची।',
       posts: publishedPosts.filter(
-        p => Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim()) || doesPostMatchCategory(p, null, 'exam-calendar')
+        p =>
+          (p.postType === 'syllabus'
+            ? Boolean((p.examDate || '').trim())
+            : Boolean((p.examDate || '').trim() || (p.applicationLastDate || '').trim())) ||
+          doesPostMatchCategory(p, null, 'exam-calendar')
       )
     },
     categories: {

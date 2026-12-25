@@ -64,7 +64,7 @@ export const QuickTableCard: React.FC<Props> = ({
         {posts.slice(0, maxItems).map((post) => {
           const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
           const displayDate =
-            post.postType === 'admit_card'
+            post.postType === 'admit_card' || post.postType === 'syllabus'
               ? post.examDate
                 ? `परीक्षा: ${post.examDate}`
                 : ''

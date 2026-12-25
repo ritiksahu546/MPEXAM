@@ -213,6 +213,7 @@ export const JobsListView: React.FC<Props> = ({
 
       // Application Status & Deadline filter (Asia/Kolkata)
       if (selectedStatus !== 'all' || selectedDeadline !== 'all') {
+        if (post.postType === 'syllabus') return false;
         const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
         if (selectedStatus === 'active' && !['active', 'closing_soon', 'last_day'].includes(deadline.status)) {
           return false;
@@ -314,6 +315,7 @@ export const JobsListView: React.FC<Props> = ({
       list.sort((a, b) => ((b.viewCount || 0) - (a.viewCount || 0)) || comparePostsNewestFirst(a, b));
     } else if (sortBy === 'closing_soon') {
       const score = (post: Post) => {
+        if (post.postType === 'syllabus') return 99999;
         const { daysLeft } = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
         if (daysLeft === null) return 99999;
         return daysLeft >= 0 ? daysLeft : 100000 + Math.abs(daysLeft);

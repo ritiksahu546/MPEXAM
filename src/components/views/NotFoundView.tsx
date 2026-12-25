@@ -168,7 +168,7 @@ export const NotFoundView: React.FC<Props> = ({
                 </h3>
                 <div className="flex items-center justify-between text-2xs text-slate-500 mt-2 pt-2 border-t border-slate-100">
                   <span>{post.organization}</span>
-                  {post.applicationLastDate && (
+                  {post.postType !== 'syllabus' && post.applicationLastDate && (
                     <span className="text-red-600 font-semibold">
                       अंतिम तिथि: {post.applicationLastDate}
                     </span>

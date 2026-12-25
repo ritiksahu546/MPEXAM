@@ -692,6 +692,100 @@ function isDistinctExternalUrl(url, currentSlug) {
     return false;
   }
 }
+function getPostTypeMeta(type) {
+  switch (type) {
+    case "job":
+      return {
+        type: "job",
+        labelHindi: "\u0938\u0930\u0915\u093E\u0930\u0940 \u092D\u0930\u094D\u0924\u0940",
+        labelEnglish: "Recruitment",
+        ctaLabel: "\u0935\u093F\u0935\u0930\u0923 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-[#0f2b5b] text-white"
+      };
+    case "admit_card":
+      return {
+        type: "admit_card",
+        labelHindi: "\u092A\u094D\u0930\u0935\u0947\u0936 \u092A\u0924\u094D\u0930",
+        labelEnglish: "Admit Card",
+        ctaLabel: "\u090F\u0921\u092E\u093F\u091F \u0915\u093E\u0930\u094D\u0921 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-[#163a75] text-white"
+      };
+    case "result":
+      return {
+        type: "result",
+        labelHindi: "\u092A\u0930\u0940\u0915\u094D\u0937\u093E \u092A\u0930\u093F\u0923\u093E\u092E",
+        labelEnglish: "Result",
+        ctaLabel: "\u0930\u093F\u091C\u0932\u094D\u091F \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#15803d]",
+        softBgClass: "bg-emerald-50 text-[#15803d]",
+        solidBadgeClass: "bg-[#15803d] text-white"
+      };
+    case "answer_key":
+      return {
+        type: "answer_key",
+        labelHindi: "\u0909\u0924\u094D\u0924\u0930 \u0915\u0941\u0902\u091C\u0940",
+        labelEnglish: "Answer Key",
+        ctaLabel: "\u0909\u0924\u094D\u0924\u0930 \u0915\u0941\u0902\u091C\u0940 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-[#0f2b5b] text-white"
+      };
+    case "syllabus":
+      return {
+        type: "syllabus",
+        labelHindi: "\u092A\u093E\u0920\u094D\u092F\u0915\u094D\u0930\u092E",
+        labelEnglish: "Syllabus",
+        ctaLabel: "\u0938\u093F\u0932\u0947\u092C\u0938 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-slate-700 text-white"
+      };
+    case "admission":
+      return {
+        type: "admission",
+        labelHindi: "\u092A\u094D\u0930\u0935\u0947\u0936 \u0938\u0942\u091A\u0928\u093E",
+        labelEnglish: "Admission",
+        ctaLabel: "\u092A\u094D\u0930\u0935\u0947\u0936 \u0935\u093F\u0935\u0930\u0923 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-[#163a75] text-white"
+      };
+    case "previous_paper":
+      return {
+        type: "previous_paper",
+        labelHindi: "\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u0947 \u092A\u0947\u092A\u0930",
+        labelEnglish: "Previous Paper",
+        ctaLabel: "\u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-slate-700 text-white"
+      };
+    case "scheme":
+      return {
+        type: "scheme",
+        labelHindi: "\u0938\u0930\u0915\u093E\u0930\u0940 \u092F\u094B\u091C\u0928\u093E",
+        labelEnglish: "Govt Scheme",
+        ctaLabel: "\u092F\u094B\u091C\u0928\u093E \u0935\u093F\u0935\u0930\u0923 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-[#0f2b5b] text-white"
+      };
+    default:
+      return {
+        type: "job",
+        labelHindi: "\u0905\u092A\u0921\u0947\u091F",
+        labelEnglish: "Update",
+        ctaLabel: "\u0935\u093F\u0935\u0930\u0923 \u0926\u0947\u0916\u0947\u0902",
+        accentTextClass: "text-[#0f2b5b]",
+        softBgClass: "bg-slate-100 text-[#0f2b5b]",
+        solidBadgeClass: "bg-slate-700 text-white"
+      };
+  }
+}
 function isCentralGovtPost(post) {
   const hay = [
     post.category,
@@ -1268,7 +1362,6 @@ function buildSharedShell(innerMainHtml, canonicalCategories) {
             <a href="/contact" class="hover:text-white">\u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902</a>
             <a href="/privacy-policy" class="hover:text-white">\u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F</a>
             <a href="/terms" class="hover:text-white">Terms</a>
-            <a href="/terms-and-conditions" class="hover:text-white">\u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902</a>
             <a href="/disclaimer" class="hover:text-white">\u0905\u0938\u094D\u0935\u0940\u0915\u0930\u0923</a>
             <a href="/advertisement" class="hover:text-white">\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0928\u0940\u0924\u093F</a>
             <a href="/sitemap" class="hover:text-white">HTML \u0938\u093E\u0907\u091F\u092E\u0948\u092A</a>
@@ -1290,13 +1383,14 @@ function renderPostsListHtml(postsList, emptyText, limit = 100) {
       ${postsList.slice(0, limit).map((p) => {
     const cleanSlug = normalizePostSlug(p.slug);
     const isPyq = p.postType === "previous_paper";
+    const isSyllabus = p.postType === "syllabus";
     const deadline = getDeadlineInfo(p.applicationLastDate, p.applicationStartDate);
-    const realVacancy = isPyq ? "" : nonEmptyRealValue(p.vacancy);
+    const realVacancy = isPyq || isSyllabus ? "" : nonEmptyRealValue(p.vacancy);
     const realQual = nonEmptyRealValue(p.qualification);
-    const realLastDate = isPyq ? "" : nonEmptyRealValue(p.applicationLastDate);
+    const realLastDate = isPyq || isSyllabus ? "" : nonEmptyRealValue(p.applicationLastDate);
     const shortVacancy = realVacancy ? truncateText(stripHtml(realVacancy), 70) : "";
     const shortQual = realQual ? truncateText(stripHtml(realQual), 90) : "";
-    const statusBadge = isPyq ? '<span class="text-blue-700 font-bold">\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u093E \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (PYQ)</span>' : deadline.isClosed ? '<span class="text-slate-600 font-semibold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : '<span class="text-emerald-700 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F (Active)</span>';
+    const statusBadge = isPyq ? '<span class="text-blue-700 font-bold">\u092A\u093F\u091B\u0932\u0947 \u0935\u0930\u094D\u0937 \u0915\u093E \u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0924\u094D\u0930 (PYQ)</span>' : isSyllabus ? `<span class="text-slate-700 font-bold">${escapeHtml(getPostTypeMeta(p.postType).labelHindi)}</span>` : deadline.isClosed ? '<span class="text-slate-600 font-semibold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : '<span class="text-emerald-700 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F (Active)</span>';
     return `
           <article class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -1578,6 +1672,7 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
   const postTitle = rawTitle.includes("MP Exam Update") ? rawTitle : `${rawTitle} | MP Exam Update`;
   const deadline = getDeadlineInfo(post.applicationLastDate, post.applicationStartDate);
   const isPyq = post.postType === "previous_paper";
+  const isSyllabus = post.postType === "syllabus";
   const cleanSummary = truncateText(
     post.metaDescription || post.seoDescription || post.excerpt || stripHtml(post.content) || `${post.titleHindi || post.title} - ${post.organization || "MP Exam Update"} \u0906\u0927\u093F\u0915\u093E\u0930\u093F\u0915 \u091C\u093E\u0928\u0915\u093E\u0930\u0940, \u092A\u093E\u0924\u094D\u0930\u0924\u093E \u090F\u0935\u0902 \u0921\u093E\u0909\u0928\u0932\u094B\u0921 \u0932\u093F\u0902\u0915\u0964`,
     160
@@ -1668,18 +1763,18 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
   }
   const relatedPosts = getRelevantRelatedPosts(post, allPublishedPosts, 6);
   const officialSource = safeExternalUrl(post.officialSourceUrl || post.officialWebsite);
-  const applyUrl = isPyq ? "" : safeExternalUrl(post.applyLink);
+  const applyUrl = isPyq || isSyllabus ? "" : safeExternalUrl(post.applyLink);
   const notifUrl = safeExternalUrl(post.notificationPdf || post.notificationLink);
   const admitUrl = safeExternalUrl(post.admitCardLink);
   const resultUrl = safeExternalUrl(post.resultLink);
   const answerKeyUrl = safeExternalUrl(post.answerKeyLink);
   const officialSiteUrl = safeExternalUrl(post.officialWebsite);
-  const realVacancy = isPyq ? "" : nonEmptyRealValue(post.vacancy);
+  const realVacancy = isPyq || isSyllabus ? "" : nonEmptyRealValue(post.vacancy);
   const realQualification = nonEmptyRealValue(post.qualification);
   const realAgeLimit = isPyq ? "" : nonEmptyRealValue(post.ageLimit);
   const realSalary = isPyq ? "" : nonEmptyRealValue(post.salary);
-  const realStartDate = isPyq ? "" : nonEmptyRealValue(post.applicationStartDate);
-  const realLastDate = isPyq ? "" : nonEmptyRealValue(post.applicationLastDate);
+  const realStartDate = isPyq || isSyllabus ? "" : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq || isSyllabus ? "" : nonEmptyRealValue(post.applicationLastDate);
   const realExamDate = nonEmptyRealValue(post.examDate);
   const realFee = isPyq ? "" : nonEmptyRealValue(post.applicationFee);
   const realHowToApply = isPyq ? "" : nonEmptyRealValue(post.howToApply);
@@ -1711,7 +1806,7 @@ function renderPostPage(baseHtml, post, allPublishedPosts, canonicalCategories) 
         <header class="space-y-2 border-b border-slate-100 pb-4">
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 font-bold">${escapeHtml(catName)}</span>
-            ${!isPyq && deadline.isClosed ? '<span class="px-2.5 py-1 rounded-md bg-slate-200 text-slate-800 font-bold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : !isPyq ? '<span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F \u0905\u092A\u0921\u0947\u091F (Active)</span>' : '<span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-800 font-bold">Previous Year Question Paper</span>'}
+            ${isPyq ? '<span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-800 font-bold">Previous Year Question Paper</span>' : isSyllabus ? `<span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 font-bold">${escapeHtml(getPostTypeMeta(post.postType).labelHindi)}</span>` : deadline.isClosed ? '<span class="px-2.5 py-1 rounded-md bg-slate-200 text-slate-800 font-bold">\u0906\u0935\u0947\u0926\u0928 \u092C\u0902\u0926 (Closed)</span>' : '<span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold">\u0938\u0915\u094D\u0930\u093F\u092F \u0905\u092A\u0921\u0947\u091F (Active)</span>'}
           </div>
           <h1 class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">${escapeHtml(
       post.titleHindi || post.title
@@ -2173,7 +2268,7 @@ function renderSsrRoute(rawPath, baseHtml, publishedPosts, categories) {
       heading: "\u092E\u0927\u094D\u092F \u092A\u094D\u0930\u0926\u0947\u0936 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930 (MP Exam Calendar)",
       description: "\u0906\u0917\u093E\u092E\u0940 \u0938\u0930\u0915\u093E\u0930\u0940 \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0924\u093F\u0925\u093F\u092F\u093E\u0902, MPESB/MPPSC/RRB/UPSC \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0915\u0948\u0932\u0947\u0902\u0921\u0930 \u090F\u0935\u0902 \u0906\u0935\u0947\u0926\u0928 \u0905\u0902\u0924\u093F\u092E \u0924\u093F\u0925\u093F\u092F\u094B\u0902 \u0915\u0940 \u0938\u0942\u091A\u0940\u0964",
       posts: publishedPosts.filter(
-        (p) => Boolean((p.examDate || "").trim() || (p.applicationLastDate || "").trim()) || doesPostMatchCategory(p, null, "exam-calendar")
+        (p) => (p.postType === "syllabus" ? Boolean((p.examDate || "").trim()) : Boolean((p.examDate || "").trim() || (p.applicationLastDate || "").trim())) || doesPostMatchCategory(p, null, "exam-calendar")
       )
     },
     categories: {

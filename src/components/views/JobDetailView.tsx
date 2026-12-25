@@ -124,6 +124,7 @@ export const JobDetailView: React.FC<Props> = ({
   const isResult = post.postType === 'result';
   const isAnswerKey = post.postType === 'answer_key';
   const isPyq = post.postType === 'previous_paper';
+  const isSyllabus = post.postType === 'syllabus';
   const isJobOrAdmission = post.postType === 'job' || post.postType === 'admission';
   const isExamCalendarCategory =
     categorySlug === 'exam-calendar' ||
@@ -132,14 +133,14 @@ export const JobDetailView: React.FC<Props> = ({
     (post.categoryName || '').trim() === 'परीक्षा कैलेंडर' ||
     (post.categoryName || '').trim().toLowerCase() === 'exam calendar';
 
-  // Filter placeholder strings ("लागू नहीं", "N/A", "-", etc.) and hide recruitment-only fields on PYQ pages
-  const realVacancy = isPyq ? '' : nonEmptyRealValue(post.vacancy);
+  // Filter placeholder strings ("लागू नहीं", "N/A", "-", etc.) and hide recruitment-only fields on PYQ & Syllabus guide pages
+  const realVacancy = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.vacancy);
   const realQualification = nonEmptyRealValue(post.qualification);
   const realAgeLimit = isPyq ? '' : nonEmptyRealValue(post.ageLimit);
   const realAgeRelaxation = isPyq ? '' : nonEmptyRealValue(post.ageRelaxation);
   const realApplicationFee = isPyq ? '' : nonEmptyRealValue(post.applicationFee);
-  const realStartDate = isPyq ? '' : nonEmptyRealValue(post.applicationStartDate);
-  const realLastDate = isPyq ? '' : nonEmptyRealValue(post.applicationLastDate);
+  const realStartDate = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.applicationStartDate);
+  const realLastDate = isPyq || isSyllabus ? '' : nonEmptyRealValue(post.applicationLastDate);
   const realExamDate = nonEmptyRealValue(post.examDate);
   const realHowToApply = isPyq ? '' : nonEmptyRealValue(post.howToApply);
   const realLocation = isPyq ? '' : nonEmptyRealValue(post.location);
@@ -331,7 +332,7 @@ export const JobDetailView: React.FC<Props> = ({
   // Authoritative Important Dates rows (context-aware labels for Answer Keys vs Jobs vs Admit Cards vs PYQs)
   const importantDateRows = useMemo(() => {
     const rows: Array<{ label: string; value: string; highlight?: boolean }> = [];
-    if (isPyq) {
+    if (isPyq || isSyllabus) {
       if (realExamDate) {
         rows.push({ label: 'परीक्षा तिथि (Exam Date)', value: realExamDate });
       }
@@ -368,7 +369,7 @@ export const JobDetailView: React.FC<Props> = ({
       rows.push({ label: 'परीक्षा तिथि', value: realExamDate, highlight: isAdmitCard });
     }
     return rows;
-  }, [isPyq, isAdmitCard, isAnswerKey, realStartDate, realLastDate, realExamDate, isExpired]);
+  }, [isPyq, isSyllabus, isAdmitCard, isAnswerKey, realStartDate, realLastDate, realExamDate, isExpired]);
 
   // Show dedicated Important Dates table only when it won't duplicate a single Admit Card Exam Date already in Quick Summary
   const showImportantDatesTable = isAdmitCard
@@ -426,7 +427,12 @@ export const JobDetailView: React.FC<Props> = ({
     const list: Array<{ id: string; label: string }> = [];
     if (showImportantDatesTable) list.push({ id: 'dates-heading', label: 'महत्वपूर्ण तिथियां' });
     if (realApplicationFee) list.push({ id: 'fee-heading', label: 'आवेदन शुल्क' });
-    if (realVacancy || realQualification) list.push({ id: 'eligibility-heading', label: isPyq ? 'परीक्षा स्तर एवं पात्रता' : 'पद एवं पात्रता' });
+    if (realVacancy || realQualification) {
+      list.push({
+        id: 'eligibility-heading',
+        label: isPyq ? 'परीक्षा स्तर एवं पात्रता' : isSyllabus ? 'पात्रता विवरण' : 'पद एवं पात्रता'
+      });
+    }
     if (hasAgeInfo || verifiedSalary) {
       list.push({
         id: 'age-salary-heading',
@@ -445,6 +451,7 @@ export const JobDetailView: React.FC<Props> = ({
   }, [
     post,
     isPyq,
+    isSyllabus,
     realApplicationFee,
     realVacancy,
     realQualification,
@@ -505,6 +512,13 @@ export const JobDetailView: React.FC<Props> = ({
         cls: 'bg-[#0f2b5b] text-white',
         icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
         label: 'प्रश्न पत्र (PYQ)'
+      };
+    }
+    if (isSyllabus) {
+      return {
+        cls: 'bg-[#0f2b5b] text-white',
+        icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+        label: typeMeta.labelHindi
       };
     }
     if (isAdmitCard) {
@@ -942,10 +956,10 @@ export const JobDetailView: React.FC<Props> = ({
               <h2 id="eligibility-heading" className="anchor-offset text-[22px] sm:text-[23px] font-bold text-[#0f2b5b] flex flex-wrap items-baseline gap-x-2">
                 <span className="inline-flex items-center gap-2">
                   <GraduationCap className="w-5 h-5 text-[#0f2b5b] shrink-0" aria-hidden="true" />
-                  <span>{isPyq ? 'परीक्षा स्तर एवं पात्रता' : 'पद एवं पात्रता'}</span>
+                  <span>{isPyq ? 'परीक्षा स्तर एवं पात्रता' : isSyllabus ? 'पात्रता विवरण' : 'पद एवं पात्रता'}</span>
                 </span>
                 <span className="text-[13px] font-medium text-slate-600">
-                  {isPyq ? 'Exam Level & Eligibility' : 'Vacancy & Eligibility'}
+                  {isPyq ? 'Exam Level & Eligibility' : isSyllabus ? 'Eligibility Details' : 'Vacancy & Eligibility'}
                 </span>
               </h2>
 
@@ -1476,10 +1490,12 @@ export const JobDetailView: React.FC<Props> = ({
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3.5">
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
               <h2 className="text-base font-bold text-[#0f2b5b]">त्वरित कार्रवाई</h2>
-              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold ${statusVisual.cls}`}>
-                {statusVisual.icon}
-                <span>{statusVisual.label}</span>
-              </span>
+              {!isSyllabus && (
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold ${statusVisual.cls}`}>
+                  {statusVisual.icon}
+                  <span>{statusVisual.label}</span>
+                </span>
+              )}
             </div>
 
             {realVacancy && (

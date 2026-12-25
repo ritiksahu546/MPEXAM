@@ -302,7 +302,7 @@ export const SearchModal: React.FC<Props> = ({
                           <div className="font-bold text-sm text-slate-900 group-hover:text-[#1d4ed8] leading-snug line-clamp-2">
                             {post.titleHindi || post.title}
                           </div>
-                          {post.applicationLastDate && (
+                          {post.postType !== 'syllabus' && post.applicationLastDate && (
                             <div
                               className={`text-[11px] mt-1 font-medium inline-flex items-center gap-1 tabular-nums ${
                                 deadline.isClosed ? 'text-slate-500' : 'text-red-700'

@@ -8,7 +8,8 @@ import {
   AlertCircle,
   XCircle,
   Clock,
-  CalendarClock
+  CalendarClock,
+  BookOpen
 } from 'lucide-react';
 import { isJobSaved, toggleJobSaved, BOOKMARKS_EVENT } from '../../utils/bookmarks';
 import {
@@ -48,9 +49,11 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
   const validFeaturedImage =
     !compact && isValidExternalUrl(post.featuredImage) && !imageError ? post.featuredImage : undefined;
 
+  const isSyllabus = post.postType === 'syllabus';
+
   // Single concise one-line metadata string
   const metaParts: string[] = [typeMeta.labelHindi];
-  if (post.vacancy) metaParts.push(`पद: ${post.vacancy}`);
+  if (!isSyllabus && post.vacancy) metaParts.push(`पद: ${post.vacancy}`);
   if (post.qualification) metaParts.push(post.qualification);
   const oneLineMeta = metaParts.join(' · ');
 
@@ -84,6 +87,20 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
       return { label: 'स्थिति', value: typeMeta.labelHindi };
     }
 
+    if (isSyllabus) {
+      if (post.examDate) return { label: 'परीक्षा तिथि', value: post.examDate };
+      if (post.publishedAt || post.createdAt) {
+        const d = new Date(post.publishedAt || post.createdAt);
+        if (!isNaN(d.getTime())) {
+          return {
+            label: 'अपडेट तिथि',
+            value: d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          };
+        }
+      }
+      return { label: 'प्रकार', value: typeMeta.labelHindi };
+    }
+
     if (post.applicationLastDate) {
       return { label: 'अंतिम तिथि', value: post.applicationLastDate };
     }
@@ -114,6 +131,13 @@ export const JobCard: React.FC<Props> = ({ post, onSelect, compact = false }) =>
         cls: 'bg-[#0f2b5b] text-white',
         icon: <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />,
         label: 'उत्तर कुंजी'
+      };
+    }
+    if (isSyllabus) {
+      return {
+        cls: 'bg-[#0f2b5b] text-white',
+        icon: <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />,
+        label: typeMeta.labelHindi
       };
     }
 
